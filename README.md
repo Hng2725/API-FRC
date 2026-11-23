@@ -4,26 +4,64 @@ Project microservices độc lập theo đề Word ở thư mục cha. Không c�
 
 **Hiện đã triển khai phần Hưng (G1):** nền TypeScript, Identity, Gateway/JWT, ba database riêng, Docker và bộ kiểm thử. Catalog và Order mới là skeleton có health thật, route guard và hợp đồng; nghiệp vụ của Lâm/Hiếu/Dương trả `501 NOT_IMPLEMENTED`.
 
-## Chạy bằng một lệnh
+## Hướng dẫn chạy project và mở Swagger
 
-Cần Docker Desktop với Linux Engine đang chạy và Docker Compose. Chạy từ thư mục này:
+**Link thử API: [Mở Swagger — http://localhost:8080/docs/](http://localhost:8080/docs/).** Link dùng được khi Docker và project đang chạy.
+
+### Lần đầu chạy project
+
+1. Mở **Docker Desktop**, chờ Linux Engine khởi động xong.
+2. Mở PowerShell và chạy:
 
 ```powershell
 Set-Location -LiteralPath 'C:\Users\AppProject\FoodRescueCampus-app\BTL_API'
-docker compose up --build
+docker compose up --build -d --wait
 ```
 
-Lần đầu cần Internet để tải image/dependencies. Startup tự migration và tạo tài khoản demo; không cần cài Node/PostgreSQL trực tiếp trên máy để chạy Docker.
+3. Khi lệnh hoàn tất, mở **[Swagger](http://localhost:8080/docs/)** để xem và thử API.
+
+Lần đầu cần Internet để tải image/dependencies. Startup tự migration và tạo tài khoản demo; không cần cài Node/PostgreSQL trực tiếp trên máy để chạy Docker. `-d` để chạy nền, `--wait` chờ các container sẵn sàng.
+
+### Những lần chạy tiếp theo
+
+Nếu Docker và project vẫn đang chạy, chỉ cần mở **[Swagger](http://localhost:8080/docs/)**.
+
+Sau khi tắt máy hoặc dừng project, mở Docker Desktop trước, rồi chạy trong thư mục BTL_API:
+
+```powershell
+Set-Location -LiteralPath 'C:\Users\AppProject\FoodRescueCampus-app\BTL_API'
+docker compose up -d --wait
+```
+
+Sau đó mở lại link Swagger. Mở link không tự khởi động các container.
+
+### Khi có thay đổi code
+
+Trong thư mục BTL_API, build và cập nhật container bằng:
+
+```powershell
+docker compose up --build -d --wait
+```
+
+Lâm, Hiếu và Dương bổ sung code vào các service đã có; theo kế hoạch vẫn có **7 container chạy thường xuyên**: 3 service, 3 database và 1 Gateway. Ba database test chỉ dùng khi kiểm thử, không cần bật để mở Swagger.
+
+### Dừng project và kiểm tra trạng thái
+
+```powershell
+docker compose stop
+```
+
+Lệnh trên dừng project và giữ dữ liệu. Xem trạng thái bằng `docker compose ps`; xem log bằng `docker compose logs --tail 100 identity-service gateway`.
+
+`docker compose down` xóa containers/network của project nhưng giữ ba volume dữ liệu; lần sau chạy lại bằng `docker compose up -d --wait`. Không cần reset dữ liệu để chạy hoặc kiểm thử.
+
+### Các đường dẫn truy cập
 
 - Gateway: <http://localhost:8080>
 - Health Gateway: <http://localhost:8080/health>
-- Swagger UI: <http://localhost:8080/docs/>
+- Swagger UI: [http://localhost:8080/docs/](http://localhost:8080/docs/)
 - Ba specs: `/openapi/identity.yaml`, `/openapi/catalog.yaml`, `/openapi/order.yaml`.
 - Chỉ Gateway mở `127.0.0.1:8080`. Services/DB không publish cổng.
-
-Chạy nền: `docker compose up --build -d --wait`. Xem trạng thái: `docker compose ps`. Xem log: `docker compose logs --tail 100 identity-service gateway`.
-
-`docker compose stop` dừng và giữ dữ liệu. `docker compose start` chạy lại containers đã có. `docker compose down` xóa containers/network của project nhưng giữ ba volume dữ liệu. Không cần reset dữ liệu để chạy tests.
 
 ## Tài khoản demo local
 
