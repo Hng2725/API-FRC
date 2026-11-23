@@ -1,0 +1,23 @@
+{
+  "name": "@frc/common",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests --max-warnings 0",
+    "test:unit": "vitest run --config ../../vitest.config.ts packages/common/tests"
+  },
+  "dependencies": {
+    "express": "5.1.0",
+    "jose": "^6.1.0",
+    "zod": "^4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  }
+}

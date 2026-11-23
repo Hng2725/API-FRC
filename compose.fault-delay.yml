@@ -1,0 +1,6 @@
+# G4 hook: Lâm implements post-commit delay, Dương implements the fault experiment.
+# G1 intentionally does not simulate completed allocation behavior.
+services:
+  catalog-service:
+    environment:
+      FAULT_AFTER_RESERVE_DELAY_MS: ${FAULT_AFTER_RESERVE_DELAY_MS:-3000}

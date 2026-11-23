@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.env*
+.npm-cache
+.superpowers
+tests/evidence
+coverage
+Phân chia
+AGENTS.md
+PLAN.md

@@ -1,0 +1,63 @@
+import { fileURLToPath } from 'node:url';
+import swaggerUi from 'swagger-ui-express';
+import { ApiError, createServiceApp, finishApp, jsonLogger, requestHttp, requireAuth, TransportError, type Logger, type Role, type TokenService } from '@frc/common';
+import type { RequestHandler } from 'express';
+
+export interface GatewayDependencies { identityUrl: string; catalogUrl: string; orderUrl: string; tokens: TokenService; logger?: Logger; timeoutMs?: number; retryDelayMs?: number }
+export function createGatewayApp(deps: GatewayDependencies) {
+  const logger = deps.logger ?? jsonLogger;
+  const app = createServiceApp({ serviceName: 'gateway', logger });
+  const urls = [
+    { url: '/openapi/identity.yaml', name: 'Identity — implemented G1' },
+    { url: '/openapi/catalog.yaml', name: 'Catalog — G1 contract, pending Lâm' },
+    { url: '/openapi/order.yaml', name: 'Order — G1 contract, pending Hiếu/Dương' },
+  ];
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(undefined, { explorer: true, swaggerOptions: { urls } }));
+  for (const name of ['identity', 'catalog', 'order']) {
+    app.get(`/openapi/${name}.yaml`, (_req, res) => res.sendFile(fileURLToPath(new URL(`../../services/${name}/openapi.yaml`, import.meta.url))));
+  }
+  const routes: { method: 'get' | 'post' | 'patch' | 'put'; path: string; target: string; role?: Role | 'authenticated' }[] = [
+    { method: 'post', path: '/api/v1/auth/register', target: deps.identityUrl },
+    { method: 'post', path: '/api/v1/auth/login', target: deps.identityUrl },
+    { method: 'get', path: '/api/v1/users/me', target: deps.identityUrl, role: 'authenticated' },
+    { method: 'patch', path: '/api/v1/users/me', target: deps.identityUrl, role: 'authenticated' },
+    { method: 'get', path: '/api/v1/offers', target: deps.catalogUrl },
+    { method: 'get', path: '/api/v1/offers/:id', target: deps.catalogUrl },
+    { method: 'post', path: '/api/v1/offers', target: deps.catalogUrl, role: 'MERCHANT' },
+    { method: 'patch', path: '/api/v1/offers/:id', target: deps.catalogUrl, role: 'MERCHANT' },
+    { method: 'put', path: '/api/v1/offers/:id/publication', target: deps.catalogUrl, role: 'MERCHANT' },
+    { method: 'post', path: '/api/v1/orders', target: deps.orderUrl, role: 'BUYER' },
+    { method: 'get', path: '/api/v1/orders', target: deps.orderUrl, role: 'BUYER' },
+    { method: 'get', path: '/api/v1/orders/:id', target: deps.orderUrl, role: 'BUYER' },
+    { method: 'put', path: '/api/v1/orders/:id/cancellation', target: deps.orderUrl, role: 'BUYER' },
+    { method: 'put', path: '/api/v1/orders/:id/pickup', target: deps.orderUrl, role: 'BUYER' },
+  ];
+  for (const route of routes) {
+    const proxy: RequestHandler = async (req, res) => {
+      const headers: Record<string, string> = { Accept: 'application/json', 'X-Request-Id': String(res.locals.requestId) };
+      for (const name of ['Authorization', 'Idempotency-Key']) { const value = req.get(name); if (value) headers[name] = value; }
+      const body: unknown = req.body;
+      const serialized = req.method === 'GET' || body === undefined ? undefined : JSON.stringify(body);
+      if (serialized !== undefined) headers['Content-Type'] = 'application/json';
+      try {
+        const result = await requestHttp({ url: new URL(req.originalUrl, route.target).toString(), method: req.method, headers, ...(serialized === undefined ? {} : { body: serialized }) }, {
+          timeoutMs: deps.timeoutMs ?? (req.method === 'GET' ? 2000 : 6000),
+          totalTimeoutMs: 6000,
+          maxAttempts: req.method === 'GET' ? 2 : 1,
+          retryDelayMs: deps.retryDelayMs ?? 200,
+        }, logger);
+        let payload: unknown;
+        try { payload = JSON.parse(result.body); }
+        catch { throw new ApiError(503, 'UPSTREAM_INVALID_RESPONSE', 'Upstream did not return valid JSON.'); }
+        for (const name of ['location', 'retry-after']) { const value = result.headers[name]; if (value) res.setHeader(name, value); }
+        res.status(result.status).json(payload);
+      } catch (error) {
+        if (error instanceof TransportError) throw new ApiError(error.kind === 'timeout' ? 504 : 503, error.kind === 'timeout' ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE', error.kind === 'timeout' ? 'Upstream response timed out.' : 'Upstream is unavailable.');
+        throw error;
+      }
+    };
+    const guards = route.role ? [requireAuth(deps.tokens, route.role === 'authenticated' ? undefined : route.role)] : [];
+    app[route.method](route.path, ...guards, proxy);
+  }
+  return finishApp(app, logger);
+}

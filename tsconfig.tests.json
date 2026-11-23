@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["packages/*/tests/**/*.ts", "services/*/tests/**/*.ts", "gateway/tests/**/*.ts", "vitest*.ts"],
+  "exclude": ["**/node_modules/**", "**/dist/**"]
+}

@@ -1,0 +1,125 @@
+name: frc-btl-api
+
+x-database: &database
+  image: postgres:16-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+  networks: [backend]
+
+x-app: &app
+  restart: unless-stopped
+  init: true
+  networks: [backend]
+
+services:
+  identity-db:
+    <<: *database
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: frc_identity
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity-local-demo}
+    volumes: [identity-data:/var/lib/postgresql/data]
+  catalog-db:
+    <<: *database
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: frc_catalog
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog-local-demo}
+    volumes: [catalog-data:/var/lib/postgresql/data]
+  order-db:
+    <<: *database
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: frc_order
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:-order-local-demo}
+    volumes: [order-data:/var/lib/postgresql/data]
+
+  identity-service:
+    <<: *app
+    build: { context: ., dockerfile: services/identity/Dockerfile }
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgresql://frc_identity:${IDENTITY_DB_PASSWORD:-identity-local-demo}@identity-db:5432/identity
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-jwt-secret-change-me-32-plus-bytes}
+      SEED_DEMO: "true"
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-DemoPass123!}
+    depends_on:
+      identity-db: { condition: service_healthy }
+  catalog-service:
+    <<: *app
+    build: { context: ., dockerfile: services/catalog/Dockerfile }
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgresql://frc_catalog:${CATALOG_DB_PASSWORD:-catalog-local-demo}@catalog-db:5432/catalog
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-jwt-secret-change-me-32-plus-bytes}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-demo-only-internal-token-change-me-32-plus-bytes}
+    depends_on:
+      catalog-db: { condition: service_healthy }
+  order-service:
+    <<: *app
+    build: { context: ., dockerfile: services/order/Dockerfile }
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgresql://frc_order:${ORDER_DB_PASSWORD:-order-local-demo}@order-db:5432/orders
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-jwt-secret-change-me-32-plus-bytes}
+      CATALOG_URL: http://catalog-service:3000
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-demo-only-internal-token-change-me-32-plus-bytes}
+    depends_on:
+      order-db: { condition: service_healthy }
+  gateway:
+    <<: *app
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    environment:
+      PORT: "3000"
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-jwt-secret-change-me-32-plus-bytes}
+      IDENTITY_URL: http://identity-service:3000
+      CATALOG_URL: http://catalog-service:3000
+      ORDER_URL: http://order-service:3000
+    ports: ["127.0.0.1:8080:3000"]
+    depends_on:
+      identity-service: { condition: service_healthy }
+      catalog-service: { condition: service_healthy }
+      order-service: { condition: service_healthy }
+
+  identity-test-db:
+    <<: *database
+    profiles: [test]
+    restart: "no"
+    environment: { POSTGRES_DB: identity_test, POSTGRES_USER: frc_identity_test, POSTGRES_PASSWORD: test-local-demo }
+    tmpfs: [/var/lib/postgresql/data]
+  catalog-test-db:
+    <<: *database
+    profiles: [test]
+    restart: "no"
+    environment: { POSTGRES_DB: catalog_test, POSTGRES_USER: frc_catalog_test, POSTGRES_PASSWORD: test-local-demo }
+    tmpfs: [/var/lib/postgresql/data]
+  order-test-db:
+    <<: *database
+    profiles: [test]
+    restart: "no"
+    environment: { POSTGRES_DB: order_test, POSTGRES_USER: frc_order_test, POSTGRES_PASSWORD: test-local-demo }
+    tmpfs: [/var/lib/postgresql/data]
+  test-runner:
+    profiles: [test]
+    build: { context: ., dockerfile: services/identity/Dockerfile, target: build }
+    environment:
+      IDENTITY_TEST_DATABASE_URL: postgresql://frc_identity_test:test-local-demo@identity-test-db:5432/identity_test
+      CATALOG_TEST_DATABASE_URL: postgresql://frc_catalog_test:test-local-demo@catalog-test-db:5432/catalog_test
+      ORDER_TEST_DATABASE_URL: postgresql://frc_order_test:test-local-demo@order-test-db:5432/order_test
+    command: ["npx", "--no-install", "vitest", "run", "--config", "vitest.integration.config.ts"]
+    depends_on:
+      identity-test-db: { condition: service_healthy }
+      catalog-test-db: { condition: service_healthy }
+      order-test-db: { condition: service_healthy }
+    networks: [backend]
+
+networks:
+  backend:
+volumes:
+  identity-data:
+  catalog-data:
+  order-data:

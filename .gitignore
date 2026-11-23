@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.npm-cache/
+.superpowers/
+tests/evidence/*/
+!tests/evidence/.gitkeep
+*.log
+

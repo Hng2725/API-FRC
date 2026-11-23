@@ -1,0 +1,438 @@
+openapi: 3.0.3
+info:
+  title: FoodRescue Campus Order API
+  version: 0.1.0
+  description: G1 contract only. Business endpoints return 501 NOT_IMPLEMENTED until the assigned owner implements them.
+    See PLAN.md.
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Place one offer; same buyer/key/body never creates another order
+      security: &a4
+        - BearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                offerId: &a1
+                  type: string
+                  format: uuid
+                quantity: &a5
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+              required:
+                - offerId
+                - quantity
+      responses:
+        "200":
+          description: Replay of an existing final order
+          content: &a2
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Order"
+                  meta: &a3
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId: *a1
+                    required:
+                      - requestId
+                required:
+                  - data
+                  - meta
+        "201":
+          description: New CONFIRMED order
+          content: *a2
+        "202": &a16
+          description: Durably pending; poll Location
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Order"
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+          headers:
+            Location:
+              description: /api/v1/orders/{id}
+              schema: &a18
+                type: string
+        "400": &a6
+          description: Invalid input / JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401": &a7
+          description: Invalid or missing JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403": &a8
+          description: Missing required role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404": &a9
+          description: Not found or owned by another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: OUT_OF_STOCK / OFFER_NOT_AVAILABLE / IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": &a10
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500": &a11
+          description: Unexpected internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "501": &a12
+          description: G1 skeleton; business not implemented yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "503": &a13
+          description: Upstream unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "504": &a14
+          description: Upstream timeout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+    get:
+      operationId: listOrders
+      summary: List only orders owned by JWT buyer
+      security: *a4
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Own orders
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Order"
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId: *a1
+                      page: *a5
+                      pageSize:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      total:
+                        type: integer
+                        minimum: 0
+                    required:
+                      - requestId
+                      - page
+                      - pageSize
+                      - total
+                required:
+                  - data
+                  - meta
+        "400": *a6
+        "401": *a7
+        "403": *a8
+        "404": *a9
+        "413": *a10
+        "500": *a11
+        "501": *a12
+        "503": *a13
+        "504": *a14
+  /orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *a1
+    get:
+      operationId: getOrder
+      summary: Read own order, including pending state and failure
+      security: *a4
+      responses:
+        "200": &a15
+          description: Order resource
+          content: *a2
+        "400": *a6
+        "401": *a7
+        "403": *a8
+        "404": *a9
+        "413": *a10
+        "500": *a11
+        "501": *a12
+        "503": *a13
+        "504": *a14
+  /orders/{id}/cancellation:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: cancelOrder
+      summary: "BR07: owner cancels CONFIRMED before pickupStartAt; replay never restores twice"
+      security: *a4
+      requestBody: &a17
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        "200": *a15
+        "202": *a16
+        "400": *a6
+        "401": *a7
+        "403": *a8
+        "404": *a9
+        "409":
+          description: CANNOT_CANCEL / CANCEL_DEADLINE_PASSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": *a10
+        "500": *a11
+        "501": *a12
+        "503": *a13
+        "504": *a14
+  /orders/{id}/pickup:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: pickupOrder
+      summary: "BR08: owner picks up CONFIRMED during [pickupStartAt,pickupEndAt)"
+      security: *a4
+      requestBody: *a17
+      responses:
+        "200": *a15
+        "400": *a6
+        "401": *a7
+        "403": *a8
+        "404": *a9
+        "409":
+          description: CANNOT_PICKUP / OUTSIDE_PICKUP_WINDOW
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": *a10
+        "500": *a11
+        "501": *a12
+        "503": *a13
+        "504": *a14
+  /health:
+    get:
+      operationId: orderHealth
+      summary: Check this process and its own database
+      servers:
+        - url: http://order-service:3000
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - ok
+                      service:
+                        type: string
+                        enum:
+                          - order
+                    required:
+                      - status
+                      - service
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ApiFailure:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code: *a18
+            message: *a18
+            details: {}
+          required:
+            - code
+            - message
+        meta: *a3
+      required:
+        - error
+        - meta
+    AllocationSnapshot:
+      type: object
+      additionalProperties: false
+      properties: &a20
+        orderId: *a1
+        offerId: *a1
+        buyerId: *a1
+        merchantId: *a1
+        quantity: *a5
+        unitPrice: *a5
+        totalPrice:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        pickupStartAt: &a19
+          type: string
+          format: date-time
+        pickupEndAt: *a19
+      required: &a21
+        - orderId
+        - offerId
+        - buyerId
+        - merchantId
+        - quantity
+        - unitPrice
+        - totalPrice
+        - pickupStartAt
+        - pickupEndAt
+    Order:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *a1
+        buyerId: *a1
+        offerId: *a1
+        quantity: *a5
+        status:
+          type: string
+          enum:
+            - PENDING
+            - CONFIRMED
+            - FAILED
+            - CANCEL_PENDING
+            - CANCELLED
+            - PICKED_UP
+        snapshot:
+          type: object
+          nullable: true
+          properties: *a20
+          required: *a21
+          additionalProperties: false
+        failure:
+          type: object
+          nullable: true
+          additionalProperties: false
+          properties:
+            httpStatus:
+              type: integer
+            code: *a18
+            message: *a18
+          required:
+            - httpStatus
+            - code
+            - message
+        cancellationAcceptedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt: *a19
+        updatedAt: *a19
+      required:
+        - id
+        - buyerId
+        - offerId
+        - quantity
+        - status
+        - snapshot
+        - failure
+        - cancellationAcceptedAt
+        - createdAt
+        - updatedAt

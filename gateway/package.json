@@ -1,0 +1,19 @@
+{
+  "name": "@frc/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests --max-warnings 0",
+    "test:unit": "vitest run --config ../vitest.config.ts gateway/tests",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts"
+  },
+  "dependencies": {
+    "@frc/common": "0.1.0",
+    "express": "5.1.0",
+    "swagger-ui-express": "^5.0.1"
+  }
+}

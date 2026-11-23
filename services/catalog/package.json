@@ -1,0 +1,20 @@
+{
+  "name": "@frc/catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests --max-warnings 0",
+    "test:unit": "vitest run --config ../../vitest.config.ts services/catalog/tests",
+    "test:integration": "vitest run --config ../../vitest.integration.config.ts services/catalog/tests",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts"
+  },
+  "dependencies": {
+    "@frc/common": "0.1.0",
+    "express": "5.1.0",
+    "pg": "^8.16.3"
+  }
+}

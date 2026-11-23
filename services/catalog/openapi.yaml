@@ -1,0 +1,574 @@
+openapi: 3.0.3
+info:
+  title: FoodRescue Campus Catalog API
+  version: 0.1.0
+  description: G1 contract only. Business endpoints return 501 NOT_IMPLEMENTED until the assigned owner implements them.
+    See PLAN.md.
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /offers:
+    get:
+      operationId: listOffers
+      summary: List PUBLISHED offers
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paged published offers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Offer"
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId: &a1
+                        type: string
+                        format: uuid
+                      page: &a13
+                        type: integer
+                        minimum: 1
+                        maximum: 2147483647
+                      pageSize:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      total:
+                        type: integer
+                        minimum: 0
+                    required:
+                      - requestId
+                      - page
+                      - pageSize
+                      - total
+                required:
+                  - data
+                  - meta
+        "400": &a2
+          description: Invalid input / JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401": &a3
+          description: Invalid or missing JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403": &a4
+          description: Missing required role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404": &a5
+          description: Not found or owned by another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": &a6
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500": &a7
+          description: Unexpected internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "501": &a8
+          description: G1 skeleton; business not implemented yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "503": &a9
+          description: Upstream unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "504": &a10
+          description: Upstream timeout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+    post:
+      operationId: createOffer
+      summary: MERCHANT creates an owned DRAFT (BR02–04)
+      security: &a12
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfferInput"
+      responses:
+        "201":
+          description: Created draft
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Offer"
+                  meta: &a11
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId: *a1
+                    required:
+                      - requestId
+                required:
+                  - data
+                  - meta
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "413": *a6
+        "422":
+          description: INVALID_PRICE / INVALID_OFFER_WINDOW
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500": *a7
+        "501": *a8
+        "503": *a9
+        "504": *a10
+  /offers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *a1
+    get:
+      operationId: getOffer
+      summary: Read a PUBLISHED offer; drafts are 404
+      responses:
+        "200":
+          description: Published offer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Offer"
+                  meta: *a11
+                required:
+                  - data
+                  - meta
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "413": *a6
+        "500": *a7
+        "501": *a8
+        "503": *a9
+        "504": *a10
+    patch:
+      operationId: patchOffer
+      summary: Owner edits DRAFT only
+      security: *a12
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfferPatch"
+      responses:
+        "200":
+          description: Updated draft
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Offer"
+                  meta: *a11
+                required:
+                  - data
+                  - meta
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409":
+          description: OFFER_IMMUTABLE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": *a6
+        "422":
+          description: INVALID_PRICE / INVALID_OFFER_WINDOW
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500": *a7
+        "501": *a8
+        "503": *a9
+        "504": *a10
+  /offers/{id}/publication:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: publishOffer
+      summary: Owner publishes before pickupStartAt; repeated publication returns existing offer
+      security: *a12
+      requestBody: &a14
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        "200":
+          description: Published offer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Offer"
+                  meta: *a11
+                required:
+                  - data
+                  - meta
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409":
+          description: OFFER_NOT_AVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": *a6
+        "422":
+          description: Invalid price/window
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500": *a7
+        "501": *a8
+        "503": *a9
+        "504": *a10
+  /internal/reservations/{orderId}:
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: allocate
+      summary: "INTERNAL ONLY: atomic, idempotent stock allocation (BR05–06)"
+      servers:
+        - url: http://catalog-service:3000
+      security:
+        - ServiceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                offerId: *a1
+                buyerId: *a1
+                quantity: *a13
+              required:
+                - offerId
+                - buyerId
+                - quantity
+      responses:
+        "200":
+          description: Allocation snapshot; identical replay returns stored result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AllocationSnapshot"
+                  meta: *a11
+                required:
+                  - data
+                  - meta
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409":
+          description: OUT_OF_STOCK / OFFER_NOT_AVAILABLE / RESERVATION_PAYLOAD_MISMATCH / RESERVATION_RELEASED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "413": *a6
+        "500": *a7
+        "501": *a8
+        "503": *a9
+        "504": *a10
+  /internal/reservations/{orderId}/release:
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: release
+      summary: "INTERNAL ONLY: release once; replay is successful without adding stock"
+      servers:
+        - url: http://catalog-service:3000
+      security:
+        - ServiceToken: []
+      requestBody: *a14
+      responses:
+        "200":
+          description: Released or already released
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      orderId: *a1
+                      state:
+                        type: string
+                        enum:
+                          - RELEASED
+                    required:
+                      - orderId
+                      - state
+                  meta: *a11
+                required:
+                  - data
+                  - meta
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "413": *a6
+        "500": *a7
+        "501": *a8
+        "503": *a9
+        "504": *a10
+  /health:
+    get:
+      operationId: catalogHealth
+      summary: Check this process and its own database
+      servers:
+        - url: http://catalog-service:3000
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - ok
+                      service:
+                        type: string
+                        enum:
+                          - catalog
+                    required:
+                      - status
+                      - service
+                  meta: *a11
+                required:
+                  - data
+                  - meta
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+  schemas:
+    ApiFailure:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code: &a15
+              type: string
+            message: *a15
+            details: {}
+          required:
+            - code
+            - message
+        meta: *a11
+      required:
+        - error
+        - meta
+    Offer:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *a1
+        merchantId: *a1
+        title: &a17
+          type: string
+          minLength: 1
+        description: *a15
+        originalPrice: *a13
+        price: &a18
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: "BR03: smaller than originalPrice."
+        totalQuantity: *a13
+        saleStartAt: &a16
+          type: string
+          format: date-time
+        pickupStartAt: *a16
+        pickupEndAt: *a16
+        remainingQuantity:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHED
+        createdAt: *a16
+        updatedAt: *a16
+      required:
+        - id
+        - merchantId
+        - title
+        - description
+        - originalPrice
+        - price
+        - totalQuantity
+        - saleStartAt
+        - pickupStartAt
+        - pickupEndAt
+        - remainingQuantity
+        - status
+        - createdAt
+        - updatedAt
+    OfferInput:
+      type: object
+      additionalProperties: false
+      properties: &a19
+        title: *a17
+        description: *a15
+        originalPrice: *a13
+        price: *a18
+        totalQuantity: *a13
+        saleStartAt: *a16
+        pickupStartAt: *a16
+        pickupEndAt: *a16
+      required:
+        - title
+        - originalPrice
+        - price
+        - totalQuantity
+        - saleStartAt
+        - pickupStartAt
+        - pickupEndAt
+    OfferPatch:
+      type: object
+      additionalProperties: false
+      properties: *a19
+      minProperties: 1
+    AllocationSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        orderId: *a1
+        offerId: *a1
+        buyerId: *a1
+        merchantId: *a1
+        quantity: *a13
+        unitPrice: *a13
+        totalPrice:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        pickupStartAt: *a16
+        pickupEndAt: *a16
+      required:
+        - orderId
+        - offerId
+        - buyerId
+        - merchantId
+        - quantity
+        - unitPrice
+        - totalPrice
+        - pickupStartAt
+        - pickupEndAt
