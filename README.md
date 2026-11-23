@@ -81,6 +81,8 @@ Gateway truyền nguyên prefix `/api/v1`, request ID, Bearer và Idempotency-Ke
 - Kết nối upstream hỏng: 503; timeout: 504; lỗi nghiệp vụ hợp lệ được giữ nguyên.
 - Common HTTP client giữ timeout tới khi đọc xong body, không chỉ chờ headers; internal allocation/release sẽ dùng policy riêng theo PLAN.
 - Log JSON không ghi query string, body, Authorization, mật khẩu hoặc service token.
+- Gateway từ chối absolute-form/dot-path làm thay đổi route, giữ upstream origin từ cấu hình và kiểm envelope/requestId trước khi chuyển response về client.
+- Khi startup lỗi, log có phase và mã/lý do an toàn; không ghi raw connection string hoặc thông điệp tùy ý có thể chứa password.
 
 ## Cài Node để phát triển và kiểm thử
 
@@ -105,9 +107,13 @@ npm run test:smoke
 - Sau `test:smoke`, có thể `docker compose restart identity-service` rồi `node scripts/smoke.mjs --verify-persistence` để kiểm dữ liệu/password/hồ sơ còn sau restart. Chờ service healthy trước khi gọi.
 - OpenAPI validation kiểm đúng 3.0.3 và số operation public 4/5/5. Integration còn đối chiếu User response thật với schema OpenAPI.
 
+Kiểm tra trọn gói phần Hưng: `npm run verify:hung`. Lệnh này cài lại từ lockfile, chạy checks/build/tests, build và khởi động Docker, smoke qua Gateway rồi restart Identity để kiểm persistence. Log và summary JSON ở `tests/evidence/hung-g1/`; cuối lượt kiểm tra chỉ dừng ba DB test, giữ bảy containers demo đang chạy. Lệnh không thay thế nghiệm thu nghiệp vụ của các owner tiếp theo.
+
 Workspace scripts có thể chạy riêng, ví dụ `npm run test:unit --workspace @frc/identity`. Test integration riêng cần khai báo các biến TEST_DATABASE_URL tương ứng; cách mặc định an toàn là root `npm run test:integration` qua profile test.
 
 Dev server native: build common trước, export DATABASE_URL/JWT_SECRET/PORT và các URL service theo nhu cầu rồi chạy `npm run dev --workspace @frc/identity` (hoặc workspace khác). Không cần expose DB Compose ra host; nếu muốn dev native phải cấp PostgreSQL riêng hoặc cấu hình override cổng local rõ ràng. Luồng hỗ trợ chính của G1 là Docker.
+
+Clock có thể inject ở tests bằng object theo interface, ví dụ `const clock: Clock = { now: () => new Date('2026-11-23T10:00:00.000Z') }`; runtime dùng `systemClock`. Không cần thay clock hệ thống hoặc thêm API chỉnh thời gian.
 
 ## Migrations, seed và ranh giới dữ liệu
 

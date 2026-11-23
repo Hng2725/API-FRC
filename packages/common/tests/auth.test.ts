@@ -20,12 +20,12 @@ describe('JWT policy', () => {
     await expect(createTokenService(secret).verify(await createTokenService('different-secret-that-is-long-enough').sign(actor))).rejects.toThrow();
   });
   it('rejects expired tokens', async () => {
-    const token = await new SignJWT({ roles: actor.roles }).setProtectedHeader({ alg: 'HS256' }).setSubject(actor.userId).setIssuer('frc-identity').setAudience('frc-api').setExpirationTime(0).sign(new TextEncoder().encode(secret));
-    await expect(createTokenService(secret).verify(token)).rejects.toThrow();
+    const token = await new SignJWT({ roles: actor.roles }).setProtectedHeader({ alg: 'HS256' }).setSubject(actor.userId).setIssuer('frc-identity').setAudience('frc-api').setIssuedAt().setExpirationTime(0).sign(new TextEncoder().encode(secret));
+    await expect(createTokenService(secret).verify(token)).rejects.toMatchObject({ code: 'ERR_JWT_EXPIRED', claim: 'exp' });
   });
   it('rejects tokens issued for a different audience', async () => {
-    const token = await new SignJWT({ roles: actor.roles }).setProtectedHeader({ alg: 'HS256' }).setSubject(actor.userId).setIssuer('frc-identity').setAudience('another-api').setExpirationTime('1h').sign(new TextEncoder().encode(secret));
-    await expect(createTokenService(secret).verify(token)).rejects.toThrow();
+    const token = await new SignJWT({ roles: actor.roles }).setProtectedHeader({ alg: 'HS256' }).setSubject(actor.userId).setIssuer('frc-identity').setAudience('another-api').setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
+    await expect(createTokenService(secret).verify(token)).rejects.toMatchObject({ claim: 'aud' });
   });
   it('returns 401 when the token is missing', async () => { expect((await request(app()).get('/protected')).status).toBe(401); });
   it('returns 403 when the verified actor lacks the required role', async () => {

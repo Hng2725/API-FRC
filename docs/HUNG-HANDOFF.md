@@ -1,6 +1,6 @@
 # Bàn giao phần Hưng — G1
 
-Trạng thái thực thi và kết quả được cập nhật sau kiểm tra cuối. Kế hoạch gốc vẫn ở PLAN.md và Phân chia/01-Hung.md; không đánh dấu toàn project hoàn thành.
+**G1 của Hưng đã đạt kiểm tra ngày 23/11/2026.** Kế hoạch gốc vẫn ở PLAN.md và Phân chia/01-Hung.md; không đánh dấu toàn project hoàn thành. Xác minh tự động: `npm run verify:hung`; bản summary được lưu kèm ở `HUNG-VERIFICATION.json`.
 
 ## Phạm vi đã triển khai
 
@@ -21,27 +21,41 @@ Trạng thái thực thi và kết quả được cập nhật sau kiểm tra cu
 - compose.fault-delay.yml là cấu hình chờ dùng, chưa có post-commit fault hook thật.
 - Hưng nhận thay đổi tích hợp root/common/Gateway về sau; không tự sửa module đang thuộc owner khác.
 
-## Kết quả đã quan sát trước rà soát cuối
+## Kết quả xác minh cuối
 
 | Kiểm tra | Kết quả |
 | --- | --- |
 | Typecheck production và tests | Đạt trên Node 22.16.0 |
 | Lint | Đạt |
 | Build 5 workspaces | Đạt |
-| Unit/HTTP policy tests | 31/31 đạt |
+| Unit/HTTP policy tests | 41/41 đạt, gồm regression tests sau review |
 | PostgreSQL integration tests | 6/6 đạt, ba DB test riêng |
 | OpenAPI | Ba specs 3.0.3 hợp lệ; 4/5/5 operation nghiệp vụ |
 | Docker startup | Bốn app và ba database demo healthy |
 | HTTP smoke | 16/16 checks qua Gateway đạt |
+| Restart Identity | Password, user ID và displayName còn nguyên; migration/seed không reset |
 | Runtime dependency audit | 0 vulnerabilities tại lần kiểm tra 23/11/2026 |
 
-Các kết quả cuối, kiểm tra persistence, code review và hạn chế còn lại được bổ sung dưới đây sau khi chạy. Bằng chứng chi tiết không chứa token/password ở tests/evidence/hung-g1/ (gitignored).
+Lượt cuối chạy lại từ npm ci và build images của mã đã sửa. Cả 15 bước có exit code 0. Ba DB test đã dừng, bảy containers demo vẫn đang chạy; chỉ Gateway public ở 127.0.0.1:8080. Bằng chứng chi tiết không chứa token/password ở tests/evidence/hung-g1/ (gitignored); summary không chứa secret được lưu trong docs để mang theo Git.
+
+## Review độc lập và các sửa chữa
+
+Review đọc mã tại 60604ca phát hiện các điểm sau; đã xử lý trong một lượt và xác minh lại, không ghi nhận là reviewer đã tái phê duyệt:
+
+1. Gateway có thể lấy origin từ absolute-form request: tái hiện bằng raw HTTP (200 sai trước sửa), sau sửa trả 400 và không gọi host ngoài; chặn cả dot-path bị canonicalize sang route khác.
+2. Gateway chấp nhận JSON ngoài envelope: nay kiểm success/error theo status và requestId phải khớp; malformed/null/ID lệch/sai loại response đều 503 UPSTREAM_INVALID_RESPONSE. Không thêm luật nghiệp vụ vào Gateway.
+3. Startup nuốt mất nguyên nhân: nay log phase, mã SQLSTATE/network an toàn và lý do whitelist như tên biến thiếu hoặc migration đổi checksum; tests chứng minh không lộ password/connection string.
+4. Image build phụ thuộc mã các service khác: mỗi Dockerfile nay chỉ build common và workspace đích; root build vẫn kiểm toàn bộ.
+5. Tests expiry/audience trước đó thiếu iat: đã assertion chính xác claim lỗi, quan sát RED do iat, sau đó sửa fixture hợp lệ để kiểm đúng exp/aud và GREEN.
+
+Quyết định review: coi build độc lập và test JWT đúng nguyên nhân là cần sửa trước bàn giao vì tác động trực tiếp tới thành viên làm song song và bảo vệ auth. Chi phí là thêm kiểm chứng build/tests; không thêm tính năng sản phẩm. Không còn finding nào bị để lại từ lượt review này.
 
 ## Quyết định triển khai
 
 - Làm tại Git root BTL_API trên branch feat/hung-foundation theo phạm vi người dùng; không tạo worktree ở thư mục khác.
 - Docker dùng Node 22 hiện hành trong nhánh 22.x; source vẫn build/test được trên Node host 22.16.0. Lockfile giữ versions dependencies thực tế.
 - Không cài script giả pass cho test:e2e/test:postman/fault:* khi nghiệp vụ của các owner chưa tồn tại. Root đã có test:smoke cho phần Hưng và test:integration cho G1.
+- Giữ branch feat/hung-foundation tại chính BTL_API theo yêu cầu; repo mới không có base branch/remote để merge hoặc mở PR.
 - Vitest cần quyền tạo worker/esbuild trên máy đang chạy; sandbox chặn spawn EPERM thì chạy kiểm tra với quyền được công cụ xét duyệt, không sửa code né lỗi môi trường.
 
 ## Điểm nhận việc cho thành viên tiếp theo

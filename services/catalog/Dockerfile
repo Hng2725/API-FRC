@@ -8,7 +8,7 @@ COPY services/order/package.json services/order/package.json
 COPY gateway/package.json gateway/package.json
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+RUN npm run build --workspace @frc/common && npm run build --workspace @frc/catalog
 
 FROM build AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund

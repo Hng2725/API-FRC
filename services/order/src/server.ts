@@ -1,12 +1,16 @@
 import { Pool } from 'pg';
-import { createTokenService, jsonLogger, readPort, requiredEnv, startHttpServer } from '@frc/common';
+import { createTokenService, jsonLogger, logStartupFailure, readPort, requiredEnv, startHttpServer, type StartupPhase } from '@frc/common';
 import { createOrderApp } from './app.js';
 import { migrate } from './migrate.js';
 
-const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL'), connectionTimeoutMillis: 2000, query_timeout: 5000, max: 10 });
-pool.on('error', () => jsonLogger({ service: 'order', event: 'database_pool_error' }));
+let pool: Pool | undefined;
+let phase: StartupPhase = 'configuration';
 try {
   const tokens = createTokenService(requiredEnv('JWT_SECRET'));
-  await migrate(pool);
-  startHttpServer(createOrderApp({ tokens, healthCheck: async () => { await pool.query('SELECT 1'); } }), readPort(), () => pool.end());
-} catch { jsonLogger({ service: 'order', event: 'startup_failed' }); await pool.end(); process.exitCode = 1; }
+  const port = readPort();
+  const database = new Pool({ connectionString: requiredEnv('DATABASE_URL'), connectionTimeoutMillis: 2000, query_timeout: 5000, max: 10 });
+  pool = database;
+  database.on('error', () => jsonLogger({ service: 'order', event: 'database_pool_error' }));
+  phase = 'migration'; await migrate(database);
+  phase = 'listen'; startHttpServer(createOrderApp({ tokens, healthCheck: async () => { await database.query('SELECT 1'); } }), port, () => database.end());
+} catch (error) { logStartupFailure('order', phase, error); await pool?.end(); process.exitCode = 1; }

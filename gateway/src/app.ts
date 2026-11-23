@@ -1,12 +1,21 @@
 import { fileURLToPath } from 'node:url';
 import swaggerUi from 'swagger-ui-express';
-import { ApiError, createServiceApp, finishApp, jsonLogger, requestHttp, requireAuth, TransportError, type Logger, type Role, type TokenService } from '@frc/common';
+import { ApiError, createServiceApp, finishApp, isApiFailure, isRecord, jsonLogger, requestHttp, requireAuth, TransportError, type Logger, type Role, type TokenService } from '@frc/common';
 import type { RequestHandler } from 'express';
 
 export interface GatewayDependencies { identityUrl: string; catalogUrl: string; orderUrl: string; tokens: TokenService; logger?: Logger; timeoutMs?: number; retryDelayMs?: number }
 export function createGatewayApp(deps: GatewayDependencies) {
   const logger = deps.logger ?? jsonLogger;
   const app = createServiceApp({ serviceName: 'gateway', logger });
+  app.use((req, _res, next) => {
+    const invalid = () => new ApiError(400, 'INVALID_REQUEST_TARGET', 'Use an unambiguous origin-form request path.');
+    if (!req.originalUrl.startsWith('/') || req.originalUrl.startsWith('//') || req.originalUrl.includes('\\')) throw invalid();
+    let parsed: URL;
+    try { parsed = new URL(req.originalUrl, 'http://gateway.invalid'); decodeURI(req.path); }
+    catch { throw invalid(); }
+    if (parsed.origin !== 'http://gateway.invalid' || parsed.pathname !== req.path || parsed.hash) throw invalid();
+    next();
+  });
   const urls = [
     { url: '/openapi/identity.yaml', name: 'Identity — implemented G1' },
     { url: '/openapi/catalog.yaml', name: 'Catalog — G1 contract, pending Lâm' },
@@ -40,7 +49,11 @@ export function createGatewayApp(deps: GatewayDependencies) {
       const serialized = req.method === 'GET' || body === undefined ? undefined : JSON.stringify(body);
       if (serialized !== undefined) headers['Content-Type'] = 'application/json';
       try {
-        const result = await requestHttp({ url: new URL(req.originalUrl, route.target).toString(), method: req.method, headers, ...(serialized === undefined ? {} : { body: serialized }) }, {
+        const source = new URL(req.originalUrl, 'http://gateway.invalid');
+        const destination = new URL(new URL(route.target).origin);
+        destination.pathname = source.pathname;
+        destination.search = source.search;
+        const result = await requestHttp({ url: destination.toString(), method: req.method, headers, ...(serialized === undefined ? {} : { body: serialized }) }, {
           timeoutMs: deps.timeoutMs ?? (req.method === 'GET' ? 2000 : 6000),
           totalTimeoutMs: 6000,
           maxAttempts: req.method === 'GET' ? 2 : 1,
@@ -49,6 +62,10 @@ export function createGatewayApp(deps: GatewayDependencies) {
         let payload: unknown;
         try { payload = JSON.parse(result.body); }
         catch { throw new ApiError(503, 'UPSTREAM_INVALID_RESPONSE', 'Upstream did not return valid JSON.'); }
+        const matchingRequest = isRecord(payload) && isRecord(payload.meta) && payload.meta.requestId === res.locals.requestId;
+        const validSuccess = result.status >= 200 && result.status < 300 && isRecord(payload) && 'data' in payload && !('error' in payload);
+        const validFailure = result.status >= 400 && result.status < 600 && isApiFailure(payload) && !('data' in payload);
+        if (!matchingRequest || (!validSuccess && !validFailure)) throw new ApiError(503, 'UPSTREAM_INVALID_RESPONSE', 'Upstream response does not match the shared API envelope.');
         for (const name of ['location', 'retry-after']) { const value = result.headers[name]; if (value) res.setHeader(name, value); }
         res.status(result.status).json(payload);
       } catch (error) {

@@ -19,6 +19,7 @@
     "test:unit": "vitest run --config vitest.config.ts",
     "test:integration": "node scripts/run-integration.mjs",
     "test:smoke": "node scripts/smoke.mjs",
+    "verify:hung": "node scripts/verify-hung.mjs",
     "openapi:check": "node scripts/check-openapi.mjs"
   },
   "devDependencies": {
