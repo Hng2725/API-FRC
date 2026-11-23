@@ -78,6 +78,70 @@ Seed chỉ thêm tài khoản chưa có. Khởi động lại không đổi mậ
 
 Compose có defaults local để chạy một lệnh. Có thể copy `.env.example` thành `.env` và override trước lần khởi tạo đầu. Không commit `.env`, token hoặc secret thật. Password database chứa ký tự đặc biệt cần URL-encode tương ứng DATABASE_URL hoặc cấu hình riêng trước khi triển khai ngoài local.
 
+## Đăng ký, đăng nhập và Authorize trên Swagger
+
+### Chọn tài khoản để test
+
+**Không bắt buộc dùng đúng `buyer.a@example.net` và `DemoPass123!`.** Đây chỉ là một tài khoản demo đã được tạo sẵn. Bạn có thể dùng bất kỳ tài khoản demo nào ở bảng trên hoặc email/mật khẩu của tài khoản tự đăng ký.
+
+- Dùng tài khoản demo: đăng nhập ngay, không cần đăng ký.
+- Chưa có tài khoản riêng: đăng ký một lần, sau đó đăng nhập.
+- Đã đăng ký thành công: những lần test sau chỉ cần đăng nhập bằng tài khoản đó để lấy token; không đăng ký lại.
+- Token hiện tại còn hạn và đã Authorize: dùng tiếp để gọi nhiều API, không cần đăng nhập trước mỗi request.
+
+### Đăng ký tài khoản riêng một lần
+
+1. Mở [Swagger](http://localhost:8080/docs/), chọn tài liệu **Identity** ở danh sách phía trên.
+2. Mở `POST /auth/register` (URL thực tế `/api/v1/auth/register`), bấm **Try it out**.
+3. Nhập JSON dưới đây, thay email/mật khẩu bằng thông tin bạn muốn dùng, rồi bấm **Execute**:
+
+```json
+{
+  "email": "ban@example.net",
+  "password": "MatKhauTest123!",
+  "displayName": "Tai khoan test",
+  "accountType": "BUYER"
+}
+```
+
+`BUYER` dùng để test người mua. Nếu muốn test cả API dành cho merchant, đăng ký với `accountType` là `MERCHANT`; tài khoản sẽ có cả BUYER và MERCHANT. Email không cần thuộc trường; mật khẩu tối thiểu 8 ký tự, tối đa 72 byte UTF-8.
+
+Kết quả `201` là đăng ký thành công. API đăng ký chưa trả access token; tiếp tục đăng nhập ở bước dưới. Nếu trả `409 EMAIL_ALREADY_EXISTS`, email đã có tài khoản; dùng thông tin đăng nhập của tài khoản đó thay vì đăng ký lại.
+
+### Đăng nhập để lấy Value cho Authorize
+
+1. Trong tài liệu Identity, mở `POST /auth/login` (URL thực tế `/api/v1/auth/login`) → **Try it out**.
+2. Nhập đúng email và mật khẩu của **tài khoản đã tồn tại**. Ví dụ dùng demo:
+
+```json
+{
+  "email": "buyer.a@example.net",
+  "password": "DemoPass123!"
+}
+```
+
+Nếu đã tự đăng ký theo ví dụ ở trên, thay bằng:
+
+```json
+{
+  "email": "ban@example.net",
+  "password": "MatKhauTest123!"
+}
+```
+
+Chỉ gửi hai trường `email` và `password` khi đăng nhập; không gửi thêm `displayName`, `accountType` hoặc `roles`. Thông tin tài khoản phải đúng với dữ liệu đã đăng ký, không phải nhập email/mật khẩu tùy ý cho mỗi lần test.
+
+3. Bấm **Execute**, tìm `data.accessToken` trong **Response body** của kết quả `200`.
+4. Chép toàn bộ chuỗi token, bấm nút **Authorize** phía trên và dán vào ô **Value** của `BearerAuth`.
+5. **Chỉ dán token, không thêm chữ `Bearer`, không kèm dấu ngoặc kép hoặc toàn bộ JSON response.** Swagger tự tạo header `Authorization: Bearer <token>`.
+6. Bấm **Authorize** → **Close**, sau đó thử `GET /users/me` để kiểm tra hồ sơ của tài khoản vừa đăng nhập.
+
+Token có hạn **1 giờ** (`expiresIn: 3600`). Hết hạn thì gọi login lại, lấy token mới và thay trong Authorize; không đăng ký lại. Nếu Swagger mất trạng thái Authorize sau khi tải lại trang hoặc đổi tài liệu, dán lại token còn hạn hoặc đăng nhập để lấy token mới.
+
+Khi chuyển sang tài liệu Catalog/Order, kiểm tra đã Authorize và dùng tài khoản đúng vai trò. Tài khoản buyer không gọi được API quản lý offer của merchant (`403`); trong G1, phần nghiệp vụ Catalog/Order hợp lệ về quyền vẫn trả `501 NOT_IMPLEMENTED` vì chờ các thành viên tiếp theo.
+
+Dừng, khởi động lại hoặc build lại container thông thường vẫn giữ tài khoản. Nếu chủ động xóa volume database, tài khoản tự đăng ký sẽ mất và cần đăng ký lại; tài khoản demo được seed lại theo cấu hình.
+
 ## API Identity đã chạy
 
 | Method / path | Quyền | Kết quả |
