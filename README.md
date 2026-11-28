@@ -15,7 +15,7 @@ Project microservices độc lập theo đề Word ở thư mục cha. Không c�
 
 ```powershell
 Set-Location -LiteralPath 'C:\Users\AppProject\FoodRescueCampus-app\BTL_API'
-docker compose up --build -d --wait
+chạy: docker compose up --build -d --wait
 ```
 
 3. Khi lệnh hoàn tất, mở **[Swagger](http://localhost:8080/docs/)** để xem và thử API.
