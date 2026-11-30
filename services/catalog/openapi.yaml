@@ -587,6 +587,16 @@ components:
     OfferInput:
       type: object
       additionalProperties: false
+      description: "Gateway refreshes this example's UTC times when Swagger loads; refresh the page before reusing an old sample."
+      example:
+        title: "Cơm gà cứu hộ cuối ca"
+        description: "Suất ăn demo trong ngày, nhận tại cửa hàng."
+        originalPrice: 60000
+        price: 30000
+        totalQuantity: 5
+        saleStartAt: "2026-12-01T09:00:00.000Z"
+        pickupStartAt: "2026-12-01T11:00:00.000Z"
+        pickupEndAt: "2026-12-01T12:00:00.000Z"
       properties: &a19
         title: *a17
         description: *a15
