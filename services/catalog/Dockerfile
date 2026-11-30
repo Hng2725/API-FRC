@@ -24,6 +24,7 @@ COPY --from=build /app/services/catalog/package.json ./services/catalog/package.
 COPY --from=build /app/services/catalog/dist ./services/catalog/dist
 COPY --from=build /app/services/catalog/migrations ./services/catalog/migrations
 COPY --from=build /app/services/catalog/openapi.yaml ./services/catalog/openapi.yaml
+COPY --from=build /app/fixtures ./fixtures
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=5s --timeout=3s --start-period=15s --retries=6 CMD ["node","-e","fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

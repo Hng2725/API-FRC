@@ -2,8 +2,7 @@ openapi: 3.0.3
 info:
   title: FoodRescue Campus Catalog API
   version: 0.1.0
-  description: G1 contract only. Business endpoints return 501 NOT_IMPLEMENTED until the assigned owner implements them.
-    See PLAN.md.
+  description: Catalog service implementing public offer browsing, merchant offer management (BR02-04), and atomic internal stock allocation/release (BR05-07). See PLAN.md.
 servers:
   - url: http://localhost:8080/api/v1
 paths:
@@ -100,12 +99,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
-        "501": &a8
-          description: G1 skeleton; business not implemented yet
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiFailure"
         "503": &a9
           description: Upstream unavailable
           content:
@@ -162,7 +155,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "500": *a7
-        "501": *a8
         "503": *a9
         "504": *a10
   /offers/{id}:
@@ -195,7 +187,6 @@ paths:
         "404": *a5
         "413": *a6
         "500": *a7
-        "501": *a8
         "503": *a9
         "504": *a10
     patch:
@@ -241,7 +232,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "500": *a7
-        "501": *a8
         "503": *a9
         "504": *a10
   /offers/{id}/publication:
@@ -295,7 +285,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "500": *a7
-        "501": *a8
         "503": *a9
         "504": *a10
   /internal/reservations/{orderId}:
@@ -341,19 +330,71 @@ paths:
                 required:
                   - data
                   - meta
+              example:
+                data:
+                  orderId: "55555555-5555-4555-8555-555555555555"
+                  offerId: "aaaa1111-1111-4111-8111-111111111111"
+                  buyerId: "11111111-1111-4111-8111-111111111111"
+                  merchantId: "33333333-3333-4333-8333-333333333333"
+                  quantity: 2
+                  unitPrice: 25000
+                  totalPrice: 50000
+                  pickupStartAt: "2026-11-29T16:00:00.000Z"
+                  pickupEndAt: "2026-11-29T18:00:00.000Z"
+                meta:
+                  requestId: "99999999-9999-4999-8999-999999999999"
         "400": *a2
         "401": *a3
         "403": *a4
-        "404": *a5
+        "404":
+          description: OFFER_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+              example:
+                error:
+                  code: OFFER_NOT_FOUND
+                  message: Offer not found.
+                meta:
+                  requestId: "99999999-9999-4999-8999-999999999999"
         "409":
           description: OUT_OF_STOCK / OFFER_NOT_AVAILABLE / RESERVATION_PAYLOAD_MISMATCH / RESERVATION_RELEASED
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
+              examples:
+                outOfStock:
+                  value:
+                    error:
+                      code: OUT_OF_STOCK
+                      message: Insufficient remaining quantity.
+                    meta:
+                      requestId: "99999999-9999-4999-8999-999999999999"
+                offerNotAvailable:
+                  value:
+                    error:
+                      code: OFFER_NOT_AVAILABLE
+                      message: Offer is not available for reservation.
+                    meta:
+                      requestId: "99999999-9999-4999-8999-999999999999"
+                payloadMismatch:
+                  value:
+                    error:
+                      code: RESERVATION_PAYLOAD_MISMATCH
+                      message: Order ID was already used with a different reservation payload.
+                    meta:
+                      requestId: "99999999-9999-4999-8999-999999999999"
+                alreadyReleased:
+                  value:
+                    error:
+                      code: RESERVATION_RELEASED
+                      message: Reservation has already been released.
+                    meta:
+                      requestId: "99999999-9999-4999-8999-999999999999"
         "413": *a6
         "500": *a7
-        "501": *a8
         "503": *a9
         "504": *a10
   /internal/reservations/{orderId}/release:
@@ -395,13 +436,35 @@ paths:
                 required:
                   - data
                   - meta
+              example:
+                data:
+                  orderId: "55555555-5555-4555-8555-555555555555"
+                  state: RELEASED
+                meta:
+                  requestId: "99999999-9999-4999-8999-999999999999"
         "400": *a2
         "401": *a3
         "403": *a4
-        "404": *a5
+        "404":
+          description: RESERVATION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+              example:
+                error:
+                  code: RESERVATION_NOT_FOUND
+                  message: Reservation not found.
+                meta:
+                  requestId: "99999999-9999-4999-8999-999999999999"
+        "409":
+          description: RESERVATION_NOT_ALLOCATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "413": *a6
         "500": *a7
-        "501": *a8
         "503": *a9
         "504": *a10
   /health:
