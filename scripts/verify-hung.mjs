@@ -27,7 +27,7 @@ const checks = [
   ['stop-test-databases', docker('compose', '--profile', 'test', 'stop', 'identity-test-db', 'catalog-test-db', 'order-test-db')],
   ['container-status', docker('compose', 'ps', '--status', 'running', '--format', 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.Ports}}')],
 ];
-const summary = { scope: 'Hung G1 only; Catalog/Order business intentionally pending', timestamp: new Date().toISOString(), node: process.version, passed: false, checks: [] };
+const summary = { scope: 'Identity/Gateway foundation and merged Catalog; Order business remains pending', timestamp: new Date().toISOString(), node: process.version, passed: false, checks: [] };
 try {
   for (const [name, { command, args }] of checks) {
     const start = performance.now();

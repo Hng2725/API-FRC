@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import swaggerUi from 'swagger-ui-express';
 import { ApiError, createServiceApp, finishApp, isApiFailure, isRecord, jsonLogger, requestHttp, requireAuth, TransportError, type Logger, type Role, type TokenService } from '@frc/common';
 import type { RequestHandler } from 'express';
+import { catalogDocument } from './catalog-document.js';
 
 export interface GatewayDependencies { identityUrl: string; catalogUrl: string; orderUrl: string; tokens: TokenService; logger?: Logger; timeoutMs?: number; retryDelayMs?: number }
 export function createGatewayApp(deps: GatewayDependencies) {
@@ -18,12 +19,19 @@ export function createGatewayApp(deps: GatewayDependencies) {
   });
   const urls = [
     { url: '/openapi/identity.yaml', name: 'Identity — implemented G1' },
-    { url: '/openapi/catalog.yaml', name: 'Catalog — G1 contract, pending Lâm' },
+    { url: '/openapi/catalog.yaml', name: 'Catalog — offers and inventory' },
     { url: '/openapi/order.yaml', name: 'Order — G1 contract, pending Hiếu/Dương' },
   ];
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(undefined, { explorer: true, swaggerOptions: { urls } }));
   for (const name of ['identity', 'catalog', 'order']) {
-    app.get(`/openapi/${name}.yaml`, (_req, res) => res.sendFile(fileURLToPath(new URL(`../../services/${name}/openapi.yaml`, import.meta.url))));
+    app.get(`/openapi/${name}.yaml`, async (_req, res) => {
+      if (name === 'catalog') {
+        res.setHeader('Cache-Control', 'no-store');
+        res.type('application/yaml').send(await catalogDocument());
+        return;
+      }
+      res.sendFile(fileURLToPath(new URL(`../../services/${name}/openapi.yaml`, import.meta.url)));
+    });
   }
   const routes: { method: 'get' | 'post' | 'patch' | 'put'; path: string; target: string; role?: Role | 'authenticated' }[] = [
     { method: 'post', path: '/api/v1/auth/register', target: deps.identityUrl },
