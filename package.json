@@ -18,6 +18,10 @@
     "test": "npm run test:unit",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:integration": "node scripts/run-integration.mjs",
+    "test:e2e": "node tests/integration/e2e-gateway.mjs",
+    "test:postman": "node tests/integration/run-postman.mjs",
+    "fault:down": "node tests/faults/fault-down.mjs",
+    "fault:delay": "node tests/faults/fault-delay.mjs",
     "test:smoke": "node scripts/smoke.mjs",
     "verify:hung": "node scripts/verify-hung.mjs",
     "openapi:check": "node scripts/check-openapi.mjs"
