@@ -20,7 +20,7 @@ export function createGatewayApp(deps: GatewayDependencies) {
   const urls = [
     { url: '/openapi/identity.yaml', name: 'Identity — implemented G1' },
     { url: '/openapi/catalog.yaml', name: 'Catalog — offers and inventory' },
-    { url: '/openapi/order.yaml', name: 'Order — G1 contract, pending Hiếu/Dương' },
+    { url: '/openapi/order.yaml', name: 'Order — placement, cancellation and pickup' },
   ];
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(undefined, { explorer: true, swaggerOptions: { urls } }));
   for (const name of ['identity', 'catalog', 'order']) {

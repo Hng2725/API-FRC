@@ -1,58 +1,36 @@
-import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+﻿import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { publishNewmanEvidence } from './postman-evidence.mjs';
 
-const EVIDENCE_DIR = path.join(process.cwd(), 'tests', 'evidence');
-const REPORT_PATH = path.join(EVIDENCE_DIR, 'postman-report.json');
-
-function redactTokens(text) {
-  return text
-    .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi, 'Bearer [REDACTED]')
-    .replace(/"accessToken"\s*:\s*"[^"]+"/gi, '"accessToken":"[REDACTED]"')
-    .replace(/("key"\s*:\s*"(?:buyerToken|merchantToken)"\s*,\s*"value"\s*:\s*)"[^"]*"/gi, '$1"[REDACTED]"')
-    .replace(/eyJ[A-Za-z0-9\-_]+\.eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/g, '[REDACTED_JWT]');
-}
+const REPORT_PATH = path.join(process.cwd(), 'tests', 'evidence', 'postman', 'postman-report.json');
 
 async function main() {
-  const gwCheck = await fetch('http://127.0.0.1:8080/health').catch(() => null);
-  if (!gwCheck?.ok) {
-    console.error('Precondition failed: Gateway is not reachable at http://127.0.0.1:8080. Start Docker Compose first.');
-    process.exit(1);
-  }
-
-  await mkdir(EVIDENCE_DIR, { recursive: true });
-  const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const result = spawnSync(
-    npxCmd,
-    [
-      '--yes',
-      'newman',
-      'run',
-      'postman/FoodRescue-Campus.postman_collection.json',
-      '-e',
-      'postman/FoodRescue-Campus.postman_environment.json',
-      '--reporters',
-      'cli,json',
-      '--reporter-json-export',
-      REPORT_PATH,
-    ],
-    {
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
+  process.exitCode = await publishNewmanEvidence({
+    reportPath: REPORT_PATH,
+    preflight: async () => {
+      const gateway = await fetch('http://127.0.0.1:8080/health', { signal: AbortSignal.timeout(5000) });
+      if (!gateway.ok) throw new Error('Gateway precondition failed');
+      await gateway.body?.cancel();
     },
-  );
-
-  try {
-    const raw = await readFile(REPORT_PATH, 'utf8');
-    await writeFile(REPORT_PATH, redactTokens(raw), 'utf8');
-  } catch {
-    // Report file may not exist if newman failed before exporting
-  }
-
-  process.exit(result.status ?? 1);
+    runNewman: (rawPath) => {
+      const windows = process.platform === 'win32';
+      const result = spawnSync(windows ? 'npx.cmd' : 'npx', [
+        '--yes', 'newman', 'run', 'postman/FoodRescue-Campus.postman_collection.json',
+        '-e', 'postman/FoodRescue-Campus.postman_environment.json',
+        '--reporters', 'json', '--reporter-json-export', windows ? `"${rawPath}"` : rawPath,
+        '--timeout', '180000', '--timeout-request', '15000', '--timeout-script', '10000',
+      ], {
+        // Newman console/assertion failures can contain request credentials.
+        stdio: 'ignore', shell: windows, timeout: 240000, windowsHide: true,
+      });
+      return result.error ? 1 : result.status ?? 1;
+    },
+  });
+  console.log(`Sanitized Newman evidence: ${REPORT_PATH} (exit ${process.exitCode})`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
+main().catch(() => {
+  // Never print parser/process errors: they may contain raw response secrets.
+  console.error('Newman evidence failed: gateway/run/report validation, sanitization, publication or cleanup failed. No successful evidence is implied.');
+  process.exitCode = 1;
 });

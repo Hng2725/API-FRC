@@ -163,7 +163,7 @@ JWT HS256, hạn 3600 giây; claims sub/roles/iss=`frc-identity`/aud=`frc-api`. 
 
 ### Worker và retry
 
-- Dispatcher trong Order chạy mỗi 5 giây, không chạy tick chồng nhau trong một process; batch tối đa 50 theo createdAt/id. Một replica Order trong phạm vi này.
+- Dispatcher trong Order chạy mỗi 5 giây, không chạy tick chồng nhau trong một process; batch tối đa 50. PostgreSQL lưu last_reconciled_at khi claim batch: ưu tiên chưa thử, sau đó lần thử cũ nhất, rồi createdAt/id. Row lock và SKIP LOCKED bảo vệ claim; không sửa updatedAt chỉ vì đối soát. Lịch được giữ qua restart để 50 đơn unknown cũ không chặn các đơn sau. Một replica Order trong phạm vi này.
 - Hiếu xử lý PENDING; Dương xử lý CANCEL_PENDING. Cả hai idempotent và dùng cập nhật trạng thái có điều kiện nên an toàn khi request HTTP và worker chạy đồng thời.
 - Restart quét lại DB. Không có số lần tối đa rồi chuyển unknown thành FAILED; khi lỗi hạ tầng kéo dài, giữ trạng thái chờ và log.
 - Không gọi HTTP trong transaction DB.
