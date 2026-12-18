@@ -12,6 +12,7 @@ import {
 import { createOrderApp } from './app.js';
 import { HttpCatalogClient } from './clients/catalog-client.js';
 import { migrate } from './migrate.js';
+import { createLifecycleRouter, reconcileCancellations } from './modules/lifecycle/index.js';
 import { PostgresOrderPlacement } from './modules/placement/repository.js';
 import { PostgresOrderQueries } from './modules/queries/repository.js';
 import { seed } from './seed.js';
@@ -72,6 +73,10 @@ try {
       clock: systemClock,
       logger: jsonLogger,
     },
+    lifecycle: {
+      deps: { db: database, catalog, clock: systemClock },
+      reconcileCancellations,
+    },
     logger: jsonLogger,
   });
 
@@ -83,6 +88,10 @@ try {
     clock: systemClock,
     healthCheck: async () => { await database.query('SELECT 1'); },
     logger: jsonLogger,
+    lifecycle: {
+      deps: { db: database, catalog, clock: systemClock },
+      createRouter: createLifecycleRouter,
+    },
   });
 
   const activeDispatcher = dispatcher;

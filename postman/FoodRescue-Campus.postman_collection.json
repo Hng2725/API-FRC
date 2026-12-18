@@ -1,0 +1,722 @@
+{
+  "info": {
+    "name": "FoodRescue Campus API",
+    "_postman_id": "a1b2c3d4-5555-4666-8777-888888888888",
+    "description": "End-to-end business API collection (>= 20 business requests) for Identity, Catalog, and Order via Gateway.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api/v1" },
+    { "key": "demoPassword", "value": "DemoPass123!" }
+  ],
+  "item": [
+    {
+      "name": "01 - Identity: Register Buyer (external email)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const runId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);",
+              "pm.environment.set('runId', runId);",
+              "pm.environment.set('buyerEmail', `buyer.${runId}@gmail.com`);",
+              "pm.environment.set('merchantEmail', `merchant.${runId}@gmail.com`);",
+              "const now = Date.now();",
+              "pm.environment.set('saleStartAt', new Date(now - 60000).toISOString());",
+              "pm.environment.set('pickupStartAt', new Date(now + 3600000).toISOString());",
+              "pm.environment.set('pickupEndAt', new Date(now + 7200000).toISOString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('Has BUYER role and no passwordHash', () => {",
+              "  pm.expect(body.data.roles).to.include('BUYER');",
+              "  pm.expect(body.data.passwordHash).to.be.undefined;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{demoPassword}}\",\n  \"displayName\": \"Postman Buyer\",\n  \"accountType\": \"BUYER\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "02 - Identity: Register Duplicate Email (BR01 -> 409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('EMAIL_ALREADY_EXISTS', () => pm.expect(pm.response.json().error.code).to.eql('EMAIL_ALREADY_EXISTS'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"  {{buyerEmail}}  \",\n  \"password\": \"{{demoPassword}}\",\n  \"displayName\": \"Duplicate Buyer\",\n  \"accountType\": \"BUYER\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "03 - Identity: Register Merchant",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('Has BUYER and MERCHANT roles', () => {",
+              "  pm.expect(body.data.roles).to.include('BUYER');",
+              "  pm.expect(body.data.roles).to.include('MERCHANT');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{merchantEmail}}\",\n  \"password\": \"{{demoPassword}}\",\n  \"displayName\": \"Postman Merchant\",\n  \"accountType\": \"MERCHANT\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "04 - Identity: Login Wrong Password -> 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+              "pm.test('Has error code', () => pm.expect(pm.response.json().error.code).to.be.a('string'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"WrongPass123!\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "05 - Identity: Login Buyer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.environment.set('buyerToken', body.data.accessToken);",
+              "pm.test('Token present', () => pm.expect(body.data.accessToken).to.be.a('string'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "06 - Identity: Login Merchant",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.environment.set('merchantToken', body.data.accessToken);",
+              "pm.test('Token present', () => pm.expect(body.data.accessToken).to.be.a('string'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{merchantEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "07 - Identity: Get Me",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Matches buyer email', () => pm.expect(pm.response.json().data.email).to.eql(pm.environment.get('buyerEmail')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{buyerToken}}" }],
+        "url": "{{baseUrl}}/users/me"
+      }
+    },
+    {
+      "name": "08 - Identity: Patch Me Rejects Roles Field -> 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"displayName\": \"Hacked\",\n  \"roles\": [\"MERCHANT\"]\n}"
+        },
+        "url": "{{baseUrl}}/users/me"
+      }
+    },
+    {
+      "name": "09 - Catalog: Create Offer Invalid Price (BR03 -> 422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));",
+              "pm.test('INVALID_PRICE', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_PRICE'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{merchantToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Invalid Price Box\",\n  \"originalPrice\": 30000,\n  \"price\": 30000,\n  \"totalQuantity\": 5,\n  \"saleStartAt\": \"{{saleStartAt}}\",\n  \"pickupStartAt\": \"{{pickupStartAt}}\",\n  \"pickupEndAt\": \"{{pickupEndAt}}\"\n}"
+        },
+        "url": "{{baseUrl}}/offers"
+      }
+    },
+    {
+      "name": "10 - Catalog: Create Offer Invalid Window (BR04 -> 422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));",
+              "pm.test('INVALID_OFFER_WINDOW', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_OFFER_WINDOW'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{merchantToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Invalid Window Box\",\n  \"originalPrice\": 50000,\n  \"price\": 25000,\n  \"totalQuantity\": 5,\n  \"saleStartAt\": \"{{pickupStartAt}}\",\n  \"pickupStartAt\": \"{{saleStartAt}}\",\n  \"pickupEndAt\": \"{{pickupEndAt}}\"\n}"
+        },
+        "url": "{{baseUrl}}/offers"
+      }
+    },
+    {
+      "name": "11 - Catalog: Create Offer Draft (Valid)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('offerId', body.data.id);",
+              "pm.test('Status is DRAFT', () => pm.expect(body.data.status).to.eql('DRAFT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{merchantToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Rescue Meal {{runId}}\",\n  \"description\": \"Fresh surplus meal\",\n  \"originalPrice\": 60000,\n  \"price\": 25000,\n  \"totalQuantity\": 3,\n  \"saleStartAt\": \"{{saleStartAt}}\",\n  \"pickupStartAt\": \"{{pickupStartAt}}\",\n  \"pickupEndAt\": \"{{pickupEndAt}}\"\n}"
+        },
+        "url": "{{baseUrl}}/offers"
+      }
+    },
+    {
+      "name": "12 - Catalog: Create Offer Wrong Role (Buyer -> 403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Unauthorized Offer\",\n  \"originalPrice\": 60000,\n  \"price\": 25000,\n  \"totalQuantity\": 1,\n  \"saleStartAt\": \"{{saleStartAt}}\",\n  \"pickupStartAt\": \"{{pickupStartAt}}\",\n  \"pickupEndAt\": \"{{pickupEndAt}}\"\n}"
+        },
+        "url": "{{baseUrl}}/offers"
+      }
+    },
+    {
+      "name": "13 - Catalog: Patch Draft Offer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Price updated', () => pm.expect(pm.response.json().data.price).to.eql(20000));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{merchantToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"price\": 20000\n}"
+        },
+        "url": "{{baseUrl}}/offers/{{offerId}}"
+      }
+    },
+    {
+      "name": "14 - Catalog: Publish Offer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Status is PUBLISHED', () => pm.expect(pm.response.json().data.status).to.eql('PUBLISHED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{merchantToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/offers/{{offerId}}/publication"
+      }
+    },
+    {
+      "name": "15 - Catalog: Patch Published Offer Immutable -> 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('OFFER_IMMUTABLE', () => pm.expect(pm.response.json().error.code).to.eql('OFFER_IMMUTABLE'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{merchantToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"price\": 15000\n}" },
+        "url": "{{baseUrl}}/offers/{{offerId}}"
+      }
+    },
+    {
+      "name": "16 - Catalog: List Published Offers",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Data is array', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/offers?page=1&pageSize=20"
+      }
+    },
+    {
+      "name": "17 - Catalog: Get Published Offer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Matches offerId', () => pm.expect(pm.response.json().data.id).to.eql(pm.environment.get('offerId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/offers/{{offerId}}"
+      }
+    },
+    {
+      "name": "18 - Order: Place Order Missing Idempotency-Key -> 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"offerId\": \"{{offerId}}\",\n  \"quantity\": 1\n}"
+        },
+        "url": "{{baseUrl}}/orders"
+      }
+    },
+    {
+      "name": "19 - Order: Place Order Out of Stock (BR06 -> 409)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('oosKey', 'oos-' + pm.environment.get('runId'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('OUT_OF_STOCK', () => pm.expect(pm.response.json().error.code).to.eql('OUT_OF_STOCK'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Idempotency-Key", "value": "{{oosKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"offerId\": \"{{offerId}}\",\n  \"quantity\": 99\n}"
+        },
+        "url": "{{baseUrl}}/orders"
+      }
+    },
+    {
+      "name": "20 - Order: Place Order Valid",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('orderIdempotencyKey', 'order-' + pm.environment.get('runId'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.expect(pm.response.code).to.be.oneOf([201, 202]));",
+              "const body = pm.response.json();",
+              "pm.environment.set('orderId', body.data.id);",
+              "pm.test('Status CONFIRMED', () => pm.expect(body.data.status).to.eql('CONFIRMED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Idempotency-Key", "value": "{{orderIdempotencyKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"offerId\": \"{{offerId}}\",\n  \"quantity\": 1\n}"
+        },
+        "url": "{{baseUrl}}/orders"
+      }
+    },
+    {
+      "name": "21 - Order: Replay Same Idempotency-Key Same Body",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Same orderId', () => pm.expect(pm.response.json().data.id).to.eql(pm.environment.get('orderId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Idempotency-Key", "value": "{{orderIdempotencyKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"offerId\": \"{{offerId}}\",\n  \"quantity\": 1\n}"
+        },
+        "url": "{{baseUrl}}/orders"
+      }
+    },
+    {
+      "name": "22 - Order: Same Idempotency-Key Different Body -> 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('IDEMPOTENCY_KEY_REUSED', () => pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REUSED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Idempotency-Key", "value": "{{orderIdempotencyKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"offerId\": \"{{offerId}}\",\n  \"quantity\": 2\n}"
+        },
+        "url": "{{baseUrl}}/orders"
+      }
+    },
+    {
+      "name": "23 - Order: List Own Orders",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Contains created order', () => {",
+              "  const ids = pm.response.json().data.map(o => o.id);",
+              "  pm.expect(ids).to.include(pm.environment.get('orderId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{buyerToken}}" }],
+        "url": "{{baseUrl}}/orders?page=1&pageSize=20"
+      }
+    },
+    {
+      "name": "24 - Order: Get Own Order Detail",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Matches orderId', () => pm.expect(pm.response.json().data.id).to.eql(pm.environment.get('orderId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{buyerToken}}" }],
+        "url": "{{baseUrl}}/orders/{{orderId}}"
+      }
+    },
+    {
+      "name": "25 - Order: Get Order Wrong Owner (BR02 -> 404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{merchantToken}}" }],
+        "url": "{{baseUrl}}/orders/{{orderId}}"
+      }
+    },
+    {
+      "name": "26 - Order: Cancel Order (BR07 -> 200 CANCELLED)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.expect(pm.response.code).to.be.oneOf([200, 202]));",
+              "pm.test('Status CANCELLED or CANCEL_PENDING', () => pm.expect(pm.response.json().data.status).to.be.oneOf(['CANCELLED', 'CANCEL_PENDING']));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/orders/{{orderId}}/cancellation"
+      }
+    },
+    {
+      "name": "27 - Order: Pickup Cancelled Order (BR08 -> 409 CANNOT_PICKUP)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('CANNOT_PICKUP', () => pm.expect(pm.response.json().error.code).to.eql('CANNOT_PICKUP'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{buyerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/orders/{{orderId}}/pickup"
+      }
+    }
+  ]
+}

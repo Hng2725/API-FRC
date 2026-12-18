@@ -1,0 +1,305 @@
+# Fragment nguồn lifecycle của Dương để Hiếu tích hợp vào services/order/openapi.yaml.
+# Mọi $ref sử dụng #/components/schemas/... nội bộ của spec chính (không nhân bản schema Order).
+paths:
+  /orders/{id}/cancellation:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: cancelOrder
+      summary: "BR07: owner cancels CONFIRMED before pickupStartAt; replay never restores twice"
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+            example: {}
+      responses:
+        "200":
+          description: Order cancelled (or replay of already CANCELLED order)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Order"
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId:
+                        type: string
+                        format: uuid
+                    required:
+                      - requestId
+                required:
+                  - data
+                  - meta
+              example:
+                data:
+                  id: "55555555-5555-4555-8555-555555555555"
+                  buyerId: "11111111-1111-4111-8111-111111111111"
+                  offerId: "66666666-6666-4666-8666-666666666666"
+                  quantity: 1
+                  status: "CANCELLED"
+                  snapshot:
+                    orderId: "55555555-5555-4555-8555-555555555555"
+                    offerId: "66666666-6666-4666-8666-666666666666"
+                    buyerId: "11111111-1111-4111-8111-111111111111"
+                    merchantId: "33333333-3333-4333-8333-333333333333"
+                    quantity: 1
+                    unitPrice: 25000
+                    totalPrice: 25000
+                    pickupStartAt: "2026-12-03T12:00:00.000Z"
+                    pickupEndAt: "2026-12-03T13:00:00.000Z"
+                  failure: null
+                  cancellationAcceptedAt: "2026-12-03T11:50:00.000Z"
+                  createdAt: "2026-12-03T10:00:00.000Z"
+                  updatedAt: "2026-12-03T11:50:01.000Z"
+                meta:
+                  requestId: "77777777-7777-4777-8777-777777777777"
+        "202":
+          description: Cancellation accepted durably as CANCEL_PENDING while Catalog release outcome is unknown; poll Location
+          headers:
+            Location:
+              description: /api/v1/orders/{id}
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Order"
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId:
+                        type: string
+                        format: uuid
+                    required:
+                      - requestId
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Invalid order id or non-empty body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: Invalid or missing JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: Missing BUYER role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: Order not found or owned by another buyer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: CANNOT_CANCEL / CANCEL_DEADLINE_PASSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+              examples:
+                deadlinePassed:
+                  value:
+                    error:
+                      code: "CANCEL_DEADLINE_PASSED"
+                      message: "Order can no longer be cancelled because the pickup window has started."
+                    meta:
+                      requestId: "77777777-7777-4777-8777-777777777777"
+                cannotCancel:
+                  value:
+                    error:
+                      code: "CANNOT_CANCEL"
+                      message: "Only confirmed orders can be cancelled."
+                    meta:
+                      requestId: "77777777-7777-4777-8777-777777777777"
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "503":
+          description: Upstream unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "504":
+          description: Upstream timeout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+
+  /orders/{id}/pickup:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: pickupOrder
+      summary: "BR08: owner picks up CONFIRMED during [pickupStartAt,pickupEndAt)"
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+            example: {}
+      responses:
+        "200":
+          description: Order picked up
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Order"
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requestId:
+                        type: string
+                        format: uuid
+                    required:
+                      - requestId
+                required:
+                  - data
+                  - meta
+              example:
+                data:
+                  id: "55555555-5555-4555-8555-555555555555"
+                  buyerId: "11111111-1111-4111-8111-111111111111"
+                  offerId: "66666666-6666-4666-8666-666666666666"
+                  quantity: 1
+                  status: "PICKED_UP"
+                  snapshot:
+                    orderId: "55555555-5555-4555-8555-555555555555"
+                    offerId: "66666666-6666-4666-8666-666666666666"
+                    buyerId: "11111111-1111-4111-8111-111111111111"
+                    merchantId: "33333333-3333-4333-8333-333333333333"
+                    quantity: 1
+                    unitPrice: 25000
+                    totalPrice: 25000
+                    pickupStartAt: "2026-12-03T12:00:00.000Z"
+                    pickupEndAt: "2026-12-03T13:00:00.000Z"
+                  failure: null
+                  cancellationAcceptedAt: null
+                  createdAt: "2026-12-03T10:00:00.000Z"
+                  updatedAt: "2026-12-03T12:15:00.000Z"
+                meta:
+                  requestId: "77777777-7777-4777-8777-777777777777"
+        "400":
+          description: Invalid order id or non-empty body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "401":
+          description: Invalid or missing JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "403":
+          description: Missing BUYER role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "404":
+          description: Order not found or owned by another buyer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "409":
+          description: CANNOT_PICKUP / OUTSIDE_PICKUP_WINDOW
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+              examples:
+                outsideWindow:
+                  value:
+                    error:
+                      code: "OUTSIDE_PICKUP_WINDOW"
+                      message: "Order can only be picked up during the scheduled pickup window."
+                    meta:
+                      requestId: "77777777-7777-4777-8777-777777777777"
+                cannotPickup:
+                  value:
+                    error:
+                      code: "CANNOT_PICKUP"
+                      message: "Only confirmed orders can be picked up."
+                    meta:
+                      requestId: "77777777-7777-4777-8777-777777777777"
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "503":
+          description: Upstream unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
+        "504":
+          description: Upstream timeout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
