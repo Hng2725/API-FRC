@@ -1,3 +1,5 @@
-# G1 skeleton
+# Order migrations
 
-No business migration has been implemented yet. The service owner adds versioned SQL here.
+Versioned SQL migrations for the Order service (`@frc/order`).
+
+- `001_orders.sql`: creates `orders` with all lifecycle states (`PENDING`, `CONFIRMED`, `FAILED`, `CANCEL_PENDING`, `CANCELLED`, `PICKED_UP`), unique `(buyer_id, idempotency_key)`, state-field integrity checks, and list/reconciliation indexes. No cross-service foreign keys.

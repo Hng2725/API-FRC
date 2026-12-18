@@ -2,7 +2,8 @@ openapi: 3.0.3
 info:
   title: FoodRescue Campus Order API
   version: 0.1.0
-  description: G1 contract only. Business endpoints return 501 NOT_IMPLEMENTED until the assigned owner implements them.
+  description: Order service implementing durable idempotent order placement, buyer order queries (BR02, BR05-06),
+    and background PENDING reconciliation. Lifecycle cancellation/pickup endpoints (BR07-08) remain reserved for Dương.
     See PLAN.md.
 servers:
   - url: http://localhost:8080/api/v1
@@ -17,31 +18,21 @@ paths:
         - name: Idempotency-Key
           in: header
           required: true
+          description: Unique client-generated key (1-128 characters) scoped to the authenticated buyer
           schema:
             type: string
             minLength: 1
             maxLength: 128
+          example: order-2026-11-29-001
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                offerId: &a1
-                  type: string
-                  format: uuid
-                quantity: &a5
-                  type: integer
-                  minimum: 1
-                  maximum: 2147483647
-              required:
-                - offerId
-                - quantity
+              $ref: "#/components/schemas/CreateOrderInput"
       responses:
         "200":
-          description: Replay of an existing final order
+          description: Replay of an existing final order (CONFIRMED, PICKED_UP, or CANCELLED)
           content: &a2
             application/json:
               schema:
@@ -54,7 +45,9 @@ paths:
                     type: object
                     additionalProperties: false
                     properties:
-                      requestId: *a1
+                      requestId: &a1
+                        type: string
+                        format: uuid
                     required:
                       - requestId
                 required:
@@ -64,7 +57,7 @@ paths:
           description: New CONFIRMED order
           content: *a2
         "202": &a16
-          description: Durably pending; poll Location
+          description: Durably pending (PENDING or CANCEL_PENDING); poll Location
           content:
             application/json:
               schema:
@@ -79,11 +72,12 @@ paths:
                   - meta
           headers:
             Location:
-              description: /api/v1/orders/{id}
+              description: Relative path to poll the order (/api/v1/orders/{id})
               schema: &a18
                 type: string
+              example: /api/v1/orders/55555555-5555-4555-8555-555555555555
         "400": &a6
-          description: Invalid input / JSON
+          description: Invalid input / JSON / INVALID_QUANTITY / missing Idempotency-Key
           content:
             application/json:
               schema:
@@ -101,7 +95,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiFailure"
         "404": &a9
-          description: Not found or owned by another account
+          description: Not found (OFFER_NOT_FOUND or ORDER_NOT_FOUND / owned by another account)
           content:
             application/json:
               schema:
@@ -120,12 +114,6 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "500": &a11
           description: Unexpected internal error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiFailure"
-        "501": &a12
-          description: G1 skeleton; business not implemented yet
           content:
             application/json:
               schema:
@@ -162,7 +150,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: Own orders
+          description: Own orders ordered by createdAt descending then id descending
           content:
             application/json:
               schema:
@@ -178,7 +166,10 @@ paths:
                     additionalProperties: false
                     properties:
                       requestId: *a1
-                      page: *a5
+                      page: &a5
+                        type: integer
+                        minimum: 1
+                        maximum: 2147483647
                       pageSize:
                         type: integer
                         minimum: 1
@@ -200,7 +191,6 @@ paths:
         "404": *a9
         "413": *a10
         "500": *a11
-        "501": *a12
         "503": *a13
         "504": *a14
   /orders/{id}:
@@ -211,7 +201,7 @@ paths:
         schema: *a1
     get:
       operationId: getOrder
-      summary: Read own order, including pending state and failure
+      summary: Read own order, including pending state, snapshot, and failure
       security: *a4
       responses:
         "200": &a15
@@ -223,7 +213,6 @@ paths:
         "404": *a9
         "413": *a10
         "500": *a11
-        "501": *a12
         "503": *a13
         "504": *a14
   /orders/{id}/cancellation:
@@ -259,7 +248,12 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "413": *a10
         "500": *a11
-        "501": *a12
+        "501": &a12
+          description: Lifecycle endpoint reserved for Dương until G3b integration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiFailure"
         "503": *a13
         "504": *a14
   /orders/{id}/pickup:
@@ -337,6 +331,18 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    CreateOrderInput:
+      type: object
+      additionalProperties: false
+      properties:
+        offerId: *a1
+        quantity: *a5
+      required:
+        - offerId
+        - quantity
+      example:
+        offerId: aaaa1111-1111-4111-8111-111111111111
+        quantity: 2
     ApiFailure:
       type: object
       additionalProperties: false
@@ -383,6 +389,16 @@ components:
         - totalPrice
         - pickupStartAt
         - pickupEndAt
+      example:
+        orderId: 55555555-5555-4555-8555-555555555555
+        offerId: aaaa1111-1111-4111-8111-111111111111
+        buyerId: 11111111-1111-4111-8111-111111111111
+        merchantId: 33333333-3333-4333-8333-333333333333
+        quantity: 2
+        unitPrice: 25000
+        totalPrice: 50000
+        pickupStartAt: "2026-11-29T12:00:00.000Z"
+        pickupEndAt: "2026-11-29T14:00:00.000Z"
     Order:
       type: object
       additionalProperties: false
@@ -436,3 +452,23 @@ components:
         - cancellationAcceptedAt
         - createdAt
         - updatedAt
+      example:
+        id: 55555555-5555-4555-8555-555555555555
+        buyerId: 11111111-1111-4111-8111-111111111111
+        offerId: aaaa1111-1111-4111-8111-111111111111
+        quantity: 2
+        status: CONFIRMED
+        snapshot:
+          orderId: 55555555-5555-4555-8555-555555555555
+          offerId: aaaa1111-1111-4111-8111-111111111111
+          buyerId: 11111111-1111-4111-8111-111111111111
+          merchantId: 33333333-3333-4333-8333-333333333333
+          quantity: 2
+          unitPrice: 25000
+          totalPrice: 50000
+          pickupStartAt: "2026-11-29T12:00:00.000Z"
+          pickupEndAt: "2026-11-29T14:00:00.000Z"
+        failure: null
+        cancellationAcceptedAt: null
+        createdAt: "2026-11-29T10:30:00.000Z"
+        updatedAt: "2026-11-29T10:30:01.000Z"
