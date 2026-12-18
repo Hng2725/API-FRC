@@ -2,9 +2,8 @@ openapi: 3.0.3
 info:
   title: FoodRescue Campus Order API
   version: 0.1.0
-  description: Order service implementing durable idempotent order placement, buyer order queries (BR02, BR05-06),
-    and background PENDING reconciliation. Lifecycle cancellation/pickup endpoints (BR07-08) remain reserved for Dương.
-    See PLAN.md.
+  description: Durable idempotent order placement (BR02, BR05-06), cancellation/pickup (BR07-08),
+    and fair PENDING/CANCEL_PENDING reconciliation. See PLAN.md.
 servers:
   - url: http://localhost:8080/api/v1
 paths:
@@ -248,12 +247,6 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "413": *a10
         "500": *a11
-        "501": &a12
-          description: Lifecycle endpoint reserved for Dương until G3b integration
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiFailure"
         "503": *a13
         "504": *a14
   /orders/{id}/pickup:
@@ -281,7 +274,6 @@ paths:
                 $ref: "#/components/schemas/ApiFailure"
         "413": *a10
         "500": *a11
-        "501": *a12
         "503": *a13
         "504": *a14
   /health:

@@ -105,11 +105,17 @@ export class PostgresOrderPlacement implements OrderPlacementRepository {
 
   async listPending(limit: number): Promise<OrderRecord[]> {
     const result = await this.pool.query<OrderQueryRow>(
-      `SELECT ${ORDER_SELECT_COLUMNS}
-       FROM orders
-       WHERE status = 'PENDING'
-       ORDER BY created_at ASC, id ASC
-       LIMIT $1`,
+      `WITH batch AS (
+         SELECT id FROM orders
+         WHERE status = 'PENDING'
+         ORDER BY last_reconciled_at ASC NULLS FIRST, created_at ASC, id ASC
+         LIMIT $1 FOR UPDATE SKIP LOCKED
+       ), claimed AS (
+         UPDATE orders SET last_reconciled_at = clock_timestamp()
+         WHERE id IN (SELECT id FROM batch) AND status = 'PENDING'
+         RETURNING ${ORDER_SELECT_COLUMNS}
+       )
+       SELECT * FROM claimed ORDER BY "createdAt" ASC, id ASC`,
       [limit],
     );
     return result.rows.map(mapOrderRow);

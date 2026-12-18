@@ -2,7 +2,7 @@
 
 Project microservices độc lập theo đề Word ở thư mục cha. Không cần chạy hoặc cài đặt app/backend/website cũ.
 
-**Trạng thái sau merge Catalog:** nền TypeScript, Identity, Gateway/JWT và phần Catalog của Lâm đã chạy: xem offer, tạo/sửa nháp, publish, cấp/hoàn tồn nội bộ. Order vẫn là skeleton có health/guard/contracts, trả `501 NOT_IMPLEMENTED` cho nghiệp vụ chờ Hiếu/Dương. Mỗi service có database riêng; không coi Catalog đã chạy là luồng đặt/hủy/nhận món đã hoàn thành.
+**Trạng thái sau merge Hiếu/Dương:** Identity, Catalog, Order và Gateway đã được nối đầy đủ. Luồng chính gồm đăng ký/đăng nhập, đăng offer, đặt/xem đơn, hủy/hoàn tồn và nhận món. Order lưu tiến trình PENDING/CANCEL_PENDING trong PostgreSQL và có worker đối soát qua HTTP với Catalog. Kết quả kiểm thử phải đọc theo timestamp của lượt verify hiện tại; đây không phải xác nhận phần báo cáo/slide đã hoàn thành.
 
 ## Hướng dẫn chạy project và mở Swagger
 
@@ -11,10 +11,10 @@ Project microservices độc lập theo đề Word ở thư mục cha. Không c�
 ### Lần đầu chạy project
 
 1. Mở **Docker Desktop**, chờ Linux Engine khởi động xong.
-2. Mở PowerShell và chạy:
+2. Mở PowerShell trong thư mục BTL_API và chạy (đổi đường dẫn nếu bạn lưu project ở vị trí khác):
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\AppProject\FoodRescueCampus-app\BTL_API'
+Set-Location -LiteralPath 'C:\Users\BTL_API'
 docker compose up --build -d --wait
 ```
 
@@ -29,7 +29,7 @@ Nếu Docker và project vẫn đang chạy, chỉ cần mở **[Swagger](http:/
 Sau khi tắt máy hoặc dừng project, mở Docker Desktop trước, rồi chạy trong thư mục BTL_API:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\AppProject\FoodRescueCampus-app\BTL_API'
+Set-Location -LiteralPath 'C:\Users\BTL_API'
 docker compose up -d --wait
 ```
 
@@ -138,7 +138,7 @@ Chỉ gửi hai trường `email` và `password` khi đăng nhập; không gửi
 
 Token có hạn **1 giờ** (`expiresIn: 3600`). Hết hạn thì gọi login lại, lấy token mới và thay trong Authorize; không đăng ký lại. Nếu Swagger mất trạng thái Authorize sau khi tải lại trang hoặc đổi tài liệu, dán lại token còn hạn hoặc đăng nhập để lấy token mới.
 
-Khi chuyển sang tài liệu Catalog/Order, kiểm tra đã Authorize và dùng tài khoản đúng vai trò. Tài khoản buyer không gọi được API quản lý offer của merchant (`403`). Catalog đã xử lý nghiệp vụ; riêng Order vẫn trả `501 NOT_IMPLEMENTED` khi đã qua bước kiểm quyền.
+Khi chuyển sang tài liệu Catalog/Order, kiểm tra đã Authorize và dùng tài khoản đúng vai trò. Tài khoản buyer không gọi được API quản lý offer của merchant (`403`). Catalog và Order đã xử lý nghiệp vụ. Buyer chỉ xem/hủy/nhận đơn của mình; đơn của người khác trả 404.
 
 Dừng, khởi động lại hoặc build lại container thông thường vẫn giữ tài khoản. Nếu chủ động xóa volume database, tài khoản tự đăng ký sẽ mất và cần đăng ký lại; tài khoản demo được seed lại theo cấu hình.
 
@@ -184,6 +184,52 @@ Execute POST sẽ trả DRAFT; lấy `data.id` để sửa hoặc gọi PUT `/of
 
 Hai endpoint reservation là API nội bộ giữa Order và Catalog, dùng service token và hostname trong mạng Docker; không được mở qua Gateway để thử trực tiếp từ Chrome. Integration tests kiểm cấp tồn nguyên tử, retry cùng orderId và release đúng một lần.
 
+## API Order đã chạy và cách thử trên Swagger
+
+Chọn **Order — placement, cancellation and pickup**, Authorize bằng token BUYER. Merchant có thêm BUYER cũng đặt được. Trước tiên tạo/publish một offer có giờ mở đặt và còn tồn; copy data.id thực tế. Offer demo đã quá giờ sẽ trả OFFER_NOT_AVAILABLE, không reset database để sửa tình huống này.
+
+| Method / path | Quyền / điều kiện | Kết quả chính |
+| --- | --- | --- |
+| POST /api/v1/orders | BUYER; offerId, quantity; bắt buộc Idempotency-Key | 201 CONFIRMED hoặc 202 PENDING khi chưa rõ kết quả Catalog |
+| GET /api/v1/orders | BUYER | 200, phân trang đơn của mình |
+| GET /api/v1/orders/{id} | Chủ đơn | 200 có status/snapshot/failure; người khác 404 |
+| PUT /api/v1/orders/{id}/cancellation | Chủ đơn; CONFIRMED, trước pickupStartAt | 200 CANCELLED hoặc 202 CANCEL_PENDING |
+| PUT /api/v1/orders/{id}/pickup | Chủ đơn; CONFIRMED, trong [pickupStartAt,pickupEndAt) | 200 PICKED_UP; nhận lại/sai trạng thái 409 |
+
+1. Mở POST /orders → Try it out. Nhập Idempotency-Key mới, ví dụ demo-order-001, và JSON sau (thay offerId bằng ID vừa publish):
+
+```json
+{
+  "offerId": "UUID-offer-thuc-te",
+  "quantity": 1
+}
+```
+
+2. Giá/tổng tiền do server tính từ Catalog. Copy data.id của đơn để gọi GET chi tiết/hủy/nhận; không nhầm với offerId.
+3. Retry đúng key/body trả cùng orderId và không trừ tồn thêm. Cùng key nhưng đổi body trả 409 IDEMPOTENCY_KEY_REUSED. Muốn đặt đơn mới dùng key mới.
+4. Nếu nhận 202, đọc Location hoặc GET /orders/{id}; giữ nguyên key khi retry. Không suy ra đặt/hủy thất bại chỉ vì Catalog tạm mất kết nối.
+5. Hủy gửi body {} trước giờ nhận. Hủy lại đơn CANCELLED trả 200 và không hoàn tồn thêm. Khi đã bắt đầu khung nhận, hủy bị từ chối.
+6. Đến nhận gửi body {} trong khung giờ của snapshot. Nếu muốn demo nhanh, lúc tạo offer đặt pickupStartAt sau hiện tại khoảng 1 phút, đặt đơn trước mốc đó, rồi chờ vào khung nhận. Không cần chỉnh clock hệ thống.
+
+Worker mỗi 5 giây, mỗi nhánh tối đa 50 đơn. Mốc last_reconciled_at lưu trong Order DB để các lượt tiếp theo ưu tiên đơn chưa được thử hoặc đã chờ lâu; các đơn unknown cũ không chặn mãi đơn phía sau. Mốc này không đổi updatedAt nghiệp vụ và không xuất trong API.
+
+## Kiểm thử E2E, Postman và thí nghiệm lỗi
+
+Sau khi stack đã chạy, dùng các lệnh dưới đây từ BTL_API. Chạy tuần tự, tránh thao tác Swagger ghi dữ liệu đồng thời với fault test:
+
+```powershell
+npm run test:e2e
+npm run test:postman
+npm run fault:down
+npm run fault:delay
+```
+
+- E2E chạy Gateway thật: email ngoài trường, merchant mua được, replay, owner, tranh suất cuối, hủy/hoàn tồn và chờ khung nhận để pickup.
+- Postman/Newman chạy collection 27 business requests. npx tải Newman nếu máy chưa có; cần Internet lần đầu. Import hai JSON trong postman/ để chạy thủ công. Report đã lọc token/password lưu ở tests/evidence/postman/postman-report.json; lỗi xuất/lọc report làm lệnh thất bại. Raw report chỉ ở thư mục tạm và bị xóa trước khi công bố evidence.
+- fault:down tạm dừng Catalog, kiểm PENDING/replay, bật lại để CONFIRMED; đơn qua cutoff chuyển FAILED mà không trừ tồn.
+- fault:delay bật delay 3000 ms sau allocation commit, kiểm stock ngay khi Order PENDING, tắt fault rồi đối soát CONFIRMED và không trừ tồn hai lần.
+- Hai fault script dùng tài khoản/offer mới, giữ volume và khôi phục Catalog trong finally. Lỗi khôi phục hoặc chưa healthy làm bài thử thất bại. Recovery đo từ trước lệnh restore/recreate đến lúc quan sát trạng thái cuối; attempts lấy từ log Order theo requestId/orderId, không dùng số cố định. Xem records và summary của lượt mới trong tests/evidence/<runId>/; passed phải true và cleanup phải đạt.
+
 ## Envelope và chính sách Gateway
 
 ```json
@@ -199,7 +245,7 @@ Gateway truyền nguyên prefix `/api/v1`, request ID, Bearer và Idempotency-Ke
 - Public write: timeout 6 giây, không tự retry.
 - GET: tối đa hai attempts, mỗi attempt 2 giây, cách nhau 200 ms, tổng không quá 6 giây.
 - Kết nối upstream hỏng: 503; timeout: 504; lỗi nghiệp vụ hợp lệ được giữ nguyên.
-- Common HTTP client giữ timeout tới khi đọc xong body, không chỉ chờ headers; internal allocation/release sẽ dùng policy riêng theo PLAN.
+- Common HTTP client giữ timeout tới khi đọc xong body, không chỉ chờ headers; internal allocation/release dùng policy 800 ms/attempt, tối đa 2 attempts, chờ 200 ms theo PLAN.
 - Log JSON không ghi query string, body, Authorization, mật khẩu hoặc service token.
 - Gateway từ chối absolute-form/dot-path làm thay đổi route, giữ upstream origin từ cấu hình và kiểm envelope/requestId trước khi chuyển response về client.
 - Khi startup lỗi, log có phase và mã/lý do an toàn; không ghi raw connection string hoặc thông điệp tùy ý có thể chứa password.
@@ -222,12 +268,12 @@ npm run test:smoke
 - `typecheck` kiểm cả production và tests bằng strict TypeScript.
 - `test:unit` không cần DB thật; fake UserRepository chỉ ở tests, không được production server dùng.
 - `test:integration` tự build test-runner và ba PostgreSQL test qua Compose profile `test`; các DB dùng tên `_test`, không sửa DB demo. DB test dùng tmpfs và có thể còn chạy sau tests; dừng bằng `docker compose --profile test stop identity-test-db catalog-test-db order-test-db`.
-- `test:smoke` cần hệ thống đã chạy ở `localhost:8080`, kiểm HTTP thật qua Gateway, tạo buyer/merchant email UUID và một offer `[Smoke]`. Script dùng đúng example Swagger để tạo nháp → sửa → publish → đọc lại; vẫn kiểm Order là skeleton. `BASE_URL` có thể override. Các tài khoản/offer này là dữ liệu thử mới, không reset dữ liệu đã có.
+- `test:smoke` cần hệ thống đã chạy ở `localhost:8080`, kiểm HTTP thật qua Gateway, tạo buyer/merchant email UUID và một offer `[Smoke]`. Script dùng example Swagger để tạo nháp → sửa → publish → đặt → replay → kiểm owner → hủy → xác nhận tồn không hoàn hai lần. `BASE_URL` có thể override. Các tài khoản/offer này là dữ liệu thử mới, không reset dữ liệu đã có.
 - Evidence smoke ở `tests/evidence/hung-g1/`, đã gitignore. Không lưu JWT/password.
 - Sau `test:smoke`, có thể `docker compose restart identity-service` rồi `node scripts/smoke.mjs --verify-persistence` để kiểm dữ liệu/password/hồ sơ còn sau restart. Chờ service healthy trước khi gọi.
 - OpenAPI validation kiểm đúng 3.0.3 và số operation public 4/5/5. Integration đối chiếu User/Offer/AllocationSnapshot thật với schema OpenAPI.
 
-Kiểm tra nền và Catalog sau merge: `npm run verify:hung` (giữ tên lệnh cũ). Lệnh cài lại từ lockfile, chạy checks/build/tests, khởi động Docker, smoke Identity/Catalog qua Gateway rồi restart Identity để kiểm persistence. Log và summary JSON ở `tests/evidence/hung-g1/`, có timestamp/scope của lượt chạy hiện tại; cuối lượt chỉ dừng ba DB test, giữ bảy containers demo. Lệnh chưa nghiệm thu nghiệp vụ Order đang chờ triển khai.
+Kiểm tra toàn project: `npm run verify:hung` (giữ tên lệnh cũ). Lệnh cài lại từ lockfile, typecheck/lint/build/unit/OpenAPI, rebuild Docker, integration, smoke Identity/Catalog/Order, E2E, Postman, hai bài thử lỗi và restart Identity kiểm persistence. Log và verification.json ở tests/evidence/hung-g1/ có timestamp/scope của lượt chạy. Sau thành công hoặc lỗi kiểm thử, lệnh khôi phục cấu hình Compose thường và dừng ba DB test; bảy container demo cùng dữ liệu được giữ. Cần Docker Engine hoạt động xuyên suốt.
 
 Workspace scripts có thể chạy riêng, ví dụ `npm run test:unit --workspace @frc/identity`. Test integration riêng cần khai báo các biến TEST_DATABASE_URL tương ứng; cách mặc định an toàn là root `npm run test:integration` qua profile test.
 
@@ -238,21 +284,20 @@ Clock có thể inject ở tests bằng object theo interface, ví dụ `const c
 ## Migrations, seed và ranh giới dữ liệu
 
 - `services/<name>/migrations/*.sql`, theo tên tăng dần; runner dùng một client/transaction, advisory lock và checksum. Không sửa file migration đã áp dụng; thêm file mới.
-- Identity có bảng users; Catalog đã có offers/reservations và seed offer demo. Order chưa có bảng nghiệp vụ; Hiếu bổ sung theo plan.
+- Identity có bảng users; Catalog đã có offers/reservations và seed offer demo. Order có bảng orders cùng unique buyer/idempotency-key và migration lịch đối soát last_reconciled_at.
 - Mỗi server chỉ đọc DATABASE_URL của chính mình. Không dùng schema.prisma hoặc migration của project cũ.
 - Identity và Catalog seed dùng UUID từ fixtures/demo-accounts.json; Catalog chỉ tham chiếu merchantId, không query DB Identity. Seed không ghi đè giá/tồn/giờ của offer đã có; tạo offer mới với giờ phù hợp nếu dữ liệu demo cũ đã qua khung giờ.
 
 Nếu cần **xóa toàn bộ dữ liệu demo BTL_API**, tự chạy `docker compose down --volumes` từ thư mục này rồi `docker compose up --build`. Lệnh này xóa cả ba volume của project `frc-btl-api`; không phải bước kiểm thử hoặc khởi động thông thường.
 
-## Bàn giao cho Lâm, Hiếu và Dương
+## Phạm vi sở hữu và kết quả bàn giao
 
-Đọc AGENTS.md → PLAN.md → đúng plan trong `Phân chia/` trước khi sửa.
+Đọc AGENTS.md → PLAN.md → đúng plan trong Phân chia/ trước khi sửa. Hưng giữ common/Gateway/cấu hình chung, Lâm giữ Catalog, Hiếu giữ Order placement/queries/client/dispatcher, Dương giữ lifecycle và các bài thử toàn luồng.
 
-- Lâm đã triển khai `services/catalog/` gồm offer/allocation/release, migration/seed/tests; tiếp tục sở hữu module này.
-- Hiếu nhận Order foundation/placement/queries/worker/client/schema/OpenAPI chính. Contracts đã có tại `services/order/src/contracts.ts`.
-- Dương tạo `services/order/src/modules/lifecycle/` và tests/lifecycle; cung cấp createLifecycleRouter/reconcileCancellations đúng contracts để Hiếu nối vào app/dispatcher.
-- Hưng giữ common/Gateway/root configs. Không đổi contracts/response/error âm thầm khi tích hợp.
-- Catalog đã có hook delay sau commit qua `FAULT_AFTER_RESERVE_DELAY_MS`; `compose.fault-delay.yml` dùng để bật thử lỗi. Order chưa có worker/client, nên chưa coi đây là thí nghiệm phục hồi toàn luồng đặt/hủy đã hoàn tất.
-- Postman >=20 requests, hai fault experiments, E2E đặt/hủy/nhận và nghiệm thu tám BR chờ các phần tiếp theo. Không tạo script giả pass cho việc chưa triển khai.
+Các phần đã được merge; không dùng checkbox kế hoạch hoặc tài liệu mốc G1 làm bằng chứng kiểm thử hiện tại. docs/HUNG-HANDOFF.md mô tả lịch sử G1; docs/DUONG-HANDOFF.md có lưu ý về số liệu fault cũ. Luôn xem timestamp/scope/exit code trong tests/evidence/hung-g1/verification.json và evidence của lượt chạy mới.
 
-`docs/HUNG-HANDOFF.md` ghi mốc G1 trước merge; kết quả mới xem log/summary của lượt verify hiện tại. Nghiệp vụ Order, collection Postman và hai thí nghiệm lỗi toàn luồng vẫn cần hoàn thành trước khi nghiệm thu cả bài.
+## Kết quả kiểm tra sau sửa ngày 18/12/2026
+
+Node 22.24.0, Windows và Docker PostgreSQL: 125 unit test, 30 integration test, 39 smoke check, E2E và Postman 27 request/50 assertion đạt. Hai bài thử lỗi chạy lại sau review đều đạt và khôi phục service healthy. Các regression mới kiểm worker xử lý đơn thứ 51 qua repository mới, lỗi xuất evidence và cleanup khi Compose khởi động dở dang.
+
+Kết quả tổng hợp có timestamp và đường dẫn log: [tests/evidence/post-merge-fixes/verification.json](tests/evidence/post-merge-fixes/verification.json). Evidence được gitignore và được tạo trên máy chạy kiểm thử; repo giữ mã test để chạy lại bằng npm run verify:hung.

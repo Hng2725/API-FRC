@@ -115,11 +115,17 @@ export class PgLifecycleRepository implements LifecycleRepository {
     const safeLimit = Math.max(0, Math.trunc(limit));
     if (safeLimit === 0) return [];
     const result = await this.db.query<OrderRow>(
-      `SELECT ${ORDER_COLUMNS}
-       FROM orders
-       WHERE status = 'CANCEL_PENDING'
-       ORDER BY created_at ASC, id ASC
-       LIMIT $1`,
+      `WITH batch AS (
+         SELECT id FROM orders
+         WHERE status = 'CANCEL_PENDING'
+         ORDER BY last_reconciled_at ASC NULLS FIRST, created_at ASC, id ASC
+         LIMIT $1 FOR UPDATE SKIP LOCKED
+       ), claimed AS (
+         UPDATE orders SET last_reconciled_at = clock_timestamp()
+         WHERE id IN (SELECT id FROM batch) AND status = 'CANCEL_PENDING'
+         RETURNING ${ORDER_COLUMNS}
+       )
+       SELECT * FROM claimed ORDER BY created_at ASC, id ASC`,
       [safeLimit],
     );
     return result.rows.map(mapOrderRow);

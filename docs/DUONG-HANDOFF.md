@@ -2,6 +2,8 @@
 
 **Phần việc của Dương (G3b lifecycle và G4 E2E/Postman/Fault experiments) đã đạt kiểm tra ngày 05/12/2026 trên nhánh `feat/duong-lifecycle-e2e`.** Kế hoạch gốc ở `PLAN.md` và `Phân chia/04-Duong.md`; phần nghiệm thu tổng cuối cùng từ `npm ci` và hợp nhất `openapi.yaml` vẫn theo quy trình của Hiếu/Hưng.
 
+> Cập nhật sau tích hợp 18/12/2026: bảng số liệu dưới đây là lịch sử nhánh, không dùng làm số đo phục hồi hiện tại. Các giá trị attempts/stock có phần suy diễn và recoveryMs cũ bắt đầu sau restore/readiness, nên đã được thay bằng script đo log/tồn thực tế và đồng hồ từ trước restore. Kết quả hiện tại xem tests/evidence/hung-g1/verification.json và tests/evidence/<runId>/*.summary.json. OpenAPI lifecycle và server/dispatcher đã được nối sau merge.
+
 ## Phạm vi đã triển khai
 
 - **Order Lifecycle (`services/order/src/modules/lifecycle/`)**:
