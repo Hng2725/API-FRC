@@ -18,7 +18,7 @@ export function createGatewayApp(deps: GatewayDependencies) {
     next();
   });
   const urls = [
-    { url: '/openapi/identity.yaml', name: 'Identity — implemented G1' },
+    { url: '/openapi/identity.yaml', name: 'Identity — authentication and profile' },
     { url: '/openapi/catalog.yaml', name: 'Catalog — offers and inventory' },
     { url: '/openapi/order.yaml', name: 'Order — placement, cancellation and pickup' },
   ];

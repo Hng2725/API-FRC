@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: FoodRescue Campus Identity API
   version: 0.1.0
-  description: G1 implemented API. JWT expires after 3600 seconds. Demo accounts are documented in README.
+  description: Identity service for account registration, login, JWT issuance (expires after 3600 seconds), and profile management. Demo accounts are documented in README.
 servers:
   - url: http://localhost:8080/api/v1
 paths:
