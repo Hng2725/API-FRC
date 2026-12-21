@@ -9,4 +9,7 @@ coverage/
 tests/evidence/*/
 !tests/evidence/.gitkeep
 *.log
+/Phân chia/
+/docs/
+/PLAN.md
 
