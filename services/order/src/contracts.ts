@@ -2,7 +2,6 @@ import type { Router } from 'express';
 import type { Pool } from 'pg';
 import type { Clock } from '@frc/common';
 
-// Frozen G1 interface; Hiếu owns this file after handoff. No database model is shared across services.
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'FAILED' | 'CANCEL_PENDING' | 'CANCELLED' | 'PICKED_UP';
 export interface AllocationInput { orderId: string; offerId: string; buyerId: string; quantity: number }
 export interface AllocationSnapshot extends AllocationInput {
